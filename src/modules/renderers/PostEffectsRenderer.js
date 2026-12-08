@@ -212,12 +212,20 @@ export class PostEffectsRenderer {
                 grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
                 this.host._gradientCache.set(cacheKey, grad);
             }
+            // The cached gradient is centred on (0,0) with radius `bucketRadius`, so the fill
+            // must be translated/scaled onto (x,y) to land on the light. Filling an arc at
+            // (x,y) with the untransformed gradient only ever shows light near the origin.
             const prevAlpha = ctx.globalAlpha;
+            ctx.save();
+            ctx.translate(x, y);
+            const s = radius / bucketRadius;
+            ctx.scale(s, s);
             ctx.globalAlpha = intensity;
             ctx.fillStyle = grad;
             ctx.beginPath();
-            ctx.arc(x, y, radius, 0, Math.PI * 2);
+            ctx.arc(0, 0, bucketRadius, 0, Math.PI * 2);
             ctx.fill();
+            ctx.restore();
             ctx.globalAlpha = prevAlpha;
         };
 
