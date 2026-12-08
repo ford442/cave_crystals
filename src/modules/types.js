@@ -401,6 +401,7 @@
  * @property {number} shake
  * @property {number} shakeVel
  * @property {number} displayScore
+ * @property {number} pendingOrbScore Credited score still riding soul orbs to the HUD; the counter shows `score - pendingOrbScore`.
  * @property {number} impactFlash
  * @property {string} impactFlashColor
  * @property {number} sleepTimer
@@ -623,7 +624,7 @@
  */
 
 /**
- * @typedef {'campaign' | 'endless'} GameMode
+ * @typedef {'campaign' | 'endless' | 'daily'} GameMode
  */
 
 /**
@@ -711,6 +712,40 @@
  * @property {string} [bossId]
  * @property {LevelHazard[]} [hazards]
  * @property {string[]} [powerUpPool] Power-up ids that can drop; defaults to the catalog's defaultPool.
+ */
+
+/**
+ * One entry of the daily-challenge pool (`src/data/challenges.json`). A day's challenge is
+ * picked from the pool by its date hash; see ChallengeDefinitions.js.
+ * @typedef {Object} ChallengeDefinition
+ * @property {string} id
+ * @property {string} name
+ * @property {string} description
+ * @property {number} lanes
+ * @property {number} colorCount
+ * @property {{ min: number, max: number }} crystalHeight
+ * @property {LevelGrowthConfig} growth
+ * @property {LevelObjective} objective Only `score` and `survival` are allowed.
+ * @property {string[]} [bannedPowerUps] Power-up ids that never drop during this challenge.
+ * @property {LevelHazard[]} [hazards]
+ */
+
+/**
+ * A challenge resolved for one UTC day: the definition plus its date key and seed.
+ * @typedef {Object} DailyChallenge
+ * @property {string} dailyKey `YYYY-MM-DD` (UTC).
+ * @property {number} seed u32 gameplay seed derived from `dailyKey`.
+ * @property {ChallengeDefinition} definition
+ * @property {LevelDefinition} level The challenge as a one-level runtime config.
+ */
+
+/**
+ * Personal record for one daily challenge, stored under its `dailyKey`.
+ * @typedef {Object} DailyRecord
+ * @property {string} challengeId
+ * @property {number} bestScore
+ * @property {number} attempts
+ * @property {boolean} cleared
  */
 
 /**
@@ -849,6 +884,7 @@
  * @property {number} version
  * @property {GameSettings} settings
  * @property {GameStats} stats
+ * @property {Record<string, DailyRecord>} daily Per-day daily-challenge records keyed by `dailyKey`.
  */
 
 /**
@@ -857,6 +893,7 @@
  * @property {number} [version]
  * @property {RawGameSettings} [settings]
  * @property {Partial<GameStats>} [stats]
+ * @property {Record<string, Partial<DailyRecord>>} [daily]
  */
 
 // ---------------------------------------------------------------------------

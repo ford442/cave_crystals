@@ -1,4 +1,4 @@
-/** @import { GameMode, LevelDefinition, ObjectiveProgress, SpawnConfig } from './types.js' */
+/** @import { DailyChallenge, GameMode, LevelDefinition, ObjectiveProgress, SpawnConfig } from './types.js' */
 
 import { LEVELS, ENDLESS_CONFIG, GAME_MODES, OBJECTIVE_TYPES } from './LevelDefinitions.js';
 import { wasmManager } from './WasmManager.js';
@@ -28,6 +28,25 @@ export class ProgressionManager {
         this.campaignComplete = false;
         /** @type {() => number} */
         this._rng = Math.random;
+        /** @type {DailyChallenge | null} Today's challenge while in daily mode. */
+        this.challenge = null;
+        /** @type {boolean} Daily target reached this run (the run continues for score). */
+        this.challengeCleared = false;
+    }
+
+    /**
+     * Daily mode plays `challenge.level` as a single level. Pass null to leave daily mode's
+     * challenge unset (campaign/endless ignore it).
+     * @param {DailyChallenge | null} challenge
+     */
+    setChallenge(challenge) {
+        this.challenge = challenge;
+        this.challengeCleared = false;
+    }
+
+    /** @returns {boolean} */
+    isDaily() {
+        return this.mode === GAME_MODES.DAILY && this.challenge !== null;
     }
 
     /** @param {() => number} rng */
@@ -49,6 +68,7 @@ export class ProgressionManager {
         this.transitioning = false;
         this.transitionTimer = 0;
         this.campaignComplete = false;
+        this.challengeCleared = false;
     }
 
     /** @returns {boolean} */
@@ -59,6 +79,7 @@ export class ProgressionManager {
     /** @returns {LevelDefinition | import('./types.js').LevelRuntimeConfig} */
     getActiveConfig() {
         if (this.isEndless()) return ENDLESS_CONFIG;
+        if (this.isDaily()) return /** @type {DailyChallenge} */ (this.challenge).level;
         return LEVELS[this.levelIndex] || LEVELS[LEVELS.length - 1];
     }
 
@@ -141,6 +162,7 @@ export class ProgressionManager {
      */
     checkObjectiveComplete(score, combo, crystals) {
         if (this.transitioning || this.isEndless()) return false;
+        if (this.isDaily() && this.challengeCleared) return false;
 
         const cfg = /** @type {LevelDefinition} */ (this.getActiveConfig());
         const obj = cfg.objective;
@@ -190,6 +212,17 @@ export class ProgressionManager {
         let target = obj.target;
         let label = cfg.description;
 
+        if (this.isDaily() && this.challengeCleared) {
+            return {
+                label: 'Cleared! Keep scoring',
+                current: 1,
+                target: 1,
+                percent: 1,
+                levelName: cfg.name,
+                levelNumber: cfg.id,
+            };
+        }
+
         switch (obj.type) {
             case OBJECTIVE_TYPES.SCORE:
                 current = levelScore;
@@ -229,6 +262,7 @@ export class ProgressionManager {
 
     /** @returns {boolean} */
     hasNextLevel() {
+        if (this.isDaily()) return false;
         return this.levelIndex < LEVELS.length - 1;
     }
 
@@ -256,6 +290,7 @@ export class ProgressionManager {
     /** @returns {string} */
     getDisplayLevelText() {
         if (this.isEndless()) return '∞';
+        if (this.isDaily()) return '★';
         const cfg = /** @type {LevelDefinition} */ (this.getActiveConfig());
         return String(cfg.id);
     }

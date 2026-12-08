@@ -1,7 +1,13 @@
 /** @typedef {import('./types.js').GameMode} GameMode */
 /** @typedef {import('./types.js').QualityMode} QualityMode */
 
-export const REPLAY_VERSION = 1;
+/** Version written by the recorder. v2 added `config.dailyKey` / `config.challengeId`. */
+export const REPLAY_VERSION = 2;
+
+/** Versions `parseReplayFile` accepts. v1 files have no daily fields and load unchanged. */
+export const SUPPORTED_REPLAY_VERSIONS = Object.freeze([1, 2]);
+
+const DAILY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** @typedef {'start' | 'aim' | 'fire' | 'powerUp' | 'pause' | 'resume' | 'milestone'} ReplayEventType */
 
@@ -10,6 +16,8 @@ export const REPLAY_VERSION = 1;
  * @property {GameMode} gameMode
  * @property {QualityMode} graphics
  * @property {number} levelIndex
+ * @property {string} [dailyKey] `YYYY-MM-DD` (UTC) of the daily challenge; daily mode only.
+ * @property {string} [challengeId] Challenge id pinned at record time; daily mode only.
  */
 
 /**
@@ -50,7 +58,7 @@ export function parseReplayFile(raw) {
     if (!data || typeof data !== 'object') {
         throw new Error('Replay must be a JSON object');
     }
-    if (data.version !== REPLAY_VERSION) {
+    if (!SUPPORTED_REPLAY_VERSIONS.includes(data.version)) {
         throw new Error(`Unsupported replay version: ${data.version}`);
     }
     if (typeof data.seed !== 'number' || !Number.isFinite(data.seed)) {
@@ -58,6 +66,14 @@ export function parseReplayFile(raw) {
     }
     if (!data.config || typeof data.config !== 'object') {
         throw new Error('Replay missing config');
+    }
+    if (data.config.gameMode === 'daily') {
+        if (typeof data.config.dailyKey !== 'string' || !DAILY_KEY.test(data.config.dailyKey)) {
+            throw new Error('Daily replay missing valid config.dailyKey');
+        }
+        if (typeof data.config.challengeId !== 'string' || !data.config.challengeId) {
+            throw new Error('Daily replay missing config.challengeId');
+        }
     }
     if (!Array.isArray(data.events) || data.events.length === 0) {
         throw new Error('Replay missing events');
@@ -80,14 +96,16 @@ export function parseReplayFile(raw) {
     });
 
     return {
-        version: REPLAY_VERSION,
+        version: data.version,
         seed: data.seed >>> 0,
         recordedAt: typeof data.recordedAt === 'string' ? data.recordedAt : undefined,
-        config: {
+        config: snapshotReplayConfig({
             gameMode: data.config.gameMode ?? 'campaign',
             graphics: data.config.graphics ?? 'high',
             levelIndex: data.config.levelIndex ?? 0,
-        },
+            dailyKey: data.config.dailyKey,
+            challengeId: data.config.challengeId,
+        }),
         events,
         expect: data.expect,
     };
@@ -106,9 +124,15 @@ export function isInputEvent(event) {
  * @returns {ReplayConfig}
  */
 export function snapshotReplayConfig(config) {
-    return {
+    /** @type {ReplayConfig} */
+    const snapshot = {
         gameMode: config.gameMode,
         graphics: config.graphics,
         levelIndex: config.levelIndex,
     };
+    if (config.gameMode === 'daily') {
+        snapshot.dailyKey = config.dailyKey;
+        snapshot.challengeId = config.challengeId;
+    }
+    return snapshot;
 }

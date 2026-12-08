@@ -38,6 +38,7 @@
                             <select id="modeSelectStart" data-setting="gameMode">
                                 <option value="campaign" selected>Campaign</option>
                                 <option value="endless">Endless</option>
+                                <option value="daily">Daily Challenge</option>
                             </select>
                         </div>
                         <div id="qualityControl">
@@ -97,6 +98,14 @@
                         </label>
                     </div>
                 </div>
+                <div id="dailyPanel" class="daily-panel hidden" aria-live="polite">
+                    <div id="dailyTitle" class="settings-heading">Daily Challenge</div>
+                    <div id="dailyName" class="daily-name"></div>
+                    <p id="dailyDescription" class="daily-description"></p>
+                    <ul id="dailyModifiers" class="daily-modifiers"></ul>
+                    <div id="dailyBest" class="daily-best"></div>
+                    <div id="dailyCountdown" class="daily-countdown"></div>
+                </div>
                 <div id="startActions">
                     <button id="startBtn">START</button>
                     <button id="fullscreenBtn" type="button" class="secondary-btn">FULLSCREEN</button>
@@ -113,6 +122,7 @@
                             <select id="modeSelectPause" data-setting="gameMode">
                                 <option value="campaign" selected>Campaign</option>
                                 <option value="endless">Endless</option>
+                                <option value="daily">Daily Challenge</option>
                             </select>
                         </div>
                         <div class="settings-row">
@@ -181,6 +191,7 @@
                 <p>High Score: <span id="highScoreVal">0</span></p>
                 <p>Best Combo: <span id="bestComboVal">0</span></p>
                 <p>Accuracy: <span id="accuracyVal">0%</span></p>
+                <p id="dailyResult" class="hidden">Today's Best: <span id="dailyBestVal">0</span></p>
                 <div class="settings-panel">
                     <div class="settings-section">
                         <div class="settings-heading">Lifetime Stats</div>
@@ -196,7 +207,10 @@
                         <div id="achievementsList" class="achievements-list"></div>
                     </div>
                 </div>
-                <button id="restartBtn">RESTART</button>
+                <div id="gameOverActions">
+                    <button id="restartBtn">RESTART</button>
+                    <button id="exportReplayBtn" type="button" class="secondary-btn hidden">EXPORT REPLAY</button>
+                </div>
             </div>
 
             <div id="nextSporeContainer">

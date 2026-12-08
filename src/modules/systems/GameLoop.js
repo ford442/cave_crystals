@@ -5,7 +5,6 @@ import { DEFAULT_PALETTE, applyPreviewShape } from '../ColorPalettes.js';
 import { SoundManager } from '../Audio.js';
 import { wasmManager } from '../WasmManager.js';
 import { particleWorkerBridge } from '../ParticleWorkerBridge.js';
-import { ENDLESS_CONFIG } from '../LevelDefinitions.js';
 import { getEffectiveGrowthRate } from '../PowerUpEffects.js';
 import { tickComboTimer } from './ComboLogic.js';
 import { evaluateCrystalPressure } from './CollisionSystem.js';
@@ -117,8 +116,12 @@ export class GameLoop {
                 game.state.combo,
                 game.state.crystals
             )) {
-                game.handleLevelComplete();
-                return;
+                if (game.progression.isDaily()) {
+                    game.handleChallengeCleared();
+                } else {
+                    game.handleLevelComplete();
+                    return;
+                }
             }
         }
 
@@ -211,6 +214,7 @@ export class GameLoop {
             this.juice.shatterAllCrystals();
             SoundManager.gameOver();
             SoundManager.stopSession();
+            game.finishDailyRun();
             game.save.recordGameEnd({
                 score: game.state.score,
                 combo: game._sessionBestCombo || 0,
@@ -369,17 +373,9 @@ export class GameLoop {
             const arrived = sp.update(game._boundCreateTrailParticle, timeScale);
 
             if (arrived) {
-                if (sp.scoreValue > 0) {
-                    game.state.score += sp.scoreValue;
-
-                    if (game.progression.isEndless()) {
-                        const newLevel = Math.floor(game.state.score / ENDLESS_CONFIG.growth.scoreDivisor) + 1;
-                        if (newLevel > game.state.level) {
-                            game.state.level = newLevel;
-                            game.triggerLevelUp();
-                        }
-                    }
-                }
+                // Score was credited at the match (ComboSystem.creditScore); landing only
+                // releases it to the HUD counter.
+                game.state.pendingOrbScore = Math.max(0, game.state.pendingOrbScore - sp.scoreValue);
                 game.state.soulParticles[i] = game.state.soulParticles[game.state.soulParticles.length - 1];
                 game.state.soulParticles.pop();
             }
@@ -498,9 +494,10 @@ export class GameLoop {
         }
 
         const oldDisplay = game.state.displayScore;
-        game.state.displayScore += (game.state.score - game.state.displayScore) * 0.1;
-        if (Math.abs(game.state.score - game.state.displayScore) < 0.5) {
-            game.state.displayScore = game.state.score;
+        const visibleScore = game.state.score - game.state.pendingOrbScore;
+        game.state.displayScore += (visibleScore - game.state.displayScore) * 0.1;
+        if (Math.abs(visibleScore - game.state.displayScore) < 0.5) {
+            game.state.displayScore = visibleScore;
         }
 
         if (Math.floor(oldDisplay) !== Math.floor(game.state.displayScore)) {

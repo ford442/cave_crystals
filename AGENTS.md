@@ -29,7 +29,7 @@ The project emphasizes "game juice" — extensive screen shake, chromatic aberra
 ├── plan.md               # Game enhancement plan (feature backlog)
 ├── src/
 │   ├── main.js           # App entry point: imports Game class
-│   ├── data/             # Authored content: campaign.json, powerups.json, bosses.json (see docs/CONTENT.md)
+│   ├── data/             # Authored content: campaign.json, powerups.json, bosses.json, challenges.json (see docs/CONTENT.md)
 │   ├── style.css         # UI styles, HUD, responsive layout
 │   ├── assets/
 │   │   └── background.png
@@ -43,6 +43,8 @@ The project emphasizes "game juice" — extensive screen shake, chromatic aberra
 │   │   ├── Background.js     # DOM image background
 │   │   ├── Constants.js      # Color palette and game constants
 │   │   ├── HazardController.js # Data-driven lane hazards (overgrowth, tremor, color_shift)
+│   │   ├── ChallengeDefinitions.js # Daily challenge: UTC date key, seed hash, challenge pick (pure)
+│   │   ├── DailyChallengeUi.js # Daily panel, countdown, game-over best + replay export
 │   │   └── content/          # ContentRegistry (load + validate + freeze) and validateContent
 │   └── assembly/
 │       ├── index.ts          # WASM module entry / re-exports
@@ -172,9 +174,9 @@ Two GitHub Actions workflows run on every push to `main` and on pull requests (n
 | Workflow | What it gates |
 |----------|---------------|
 | [`.github/workflows/lint.yml`](.github/workflows/lint.yml) | `npm run test:ci` — ESLint, TypeScript (`tsc --noEmit`), lint regression fixtures (`test:lint`), debug WASM unit tests (`test:unit`), content validation (`test:content`), power-ups (`test:powerups`), audio (`test:audio`), game (`test:game`, includes replay), save (`test:save`), and `test/scripts/ci-gate.test.mjs` (script/workflow agreement) |
-| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Release production build (`npm run build`) + Playwright smoke (`verify:smoke`) + PWA offline (`verify:pwa`) + post-FX/context assertions (`verify:postfx`) + visual regression (`verify:visual`) — all blocking |
+| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Release production build (`npm run build`) + Playwright smoke (`verify:smoke`) + PWA offline (`verify:pwa`) + golden replays (`verify:replay`) + post-FX/context assertions (`verify:postfx`) + visual regression (`verify:visual`) — all blocking |
 
-The blocking jobs are one local command: `npm run verify:ci` (`test:ci`, then `build`, `verify:smoke`, `verify:pwa`, `verify:postfx`, and `verify:visual`). `test:replay` is not a separate step because `test:game` already runs `test/game/*.test.mjs`. `test:wasm` stays on demand so the merge gate's assertion/source-map build is the debug target only.
+The blocking jobs are one local command: `npm run verify:ci` (`test:ci`, then `build`, `verify:smoke`, `verify:pwa`, `verify:replay`, `verify:postfx`, and `verify:visual`). `test:replay` is not a separate step because `test:game` already runs `test/game/*.test.mjs`. `test:wasm` stays on demand so the merge gate's assertion/source-map build is the debug target only.
 
 The smoke job downloads the `dist/` artifact from the build job — it does not run `npm ci`. CI uses `verify_juice.py` (wired as `npm run verify:smoke`) because it asserts audio, save, keyboard, gameplay, and zero page errors.
 
@@ -238,7 +240,8 @@ Session replays use versioned `.ccreplay` JSON files. See [`docs/REPLAY.md`](doc
 
 - **Dev export**: Ctrl+Shift+R during an active session (dev mode) downloads `session.ccreplay`.
 - **URL hook**: `?replay=fixtures/foo.ccreplay` — press Start to play.
-- **Golden test**: `python3 verification/verify_replay.py` (fixture: `verification/fixtures/golden_campaign_l1.ccreplay`).
+- **Golden tests**: `npm run verify:replay` (blocking in CI) runs `verification/verify_replay.py` (fixture: `golden_campaign_l1.ccreplay`) and `verification/verify_daily_replay.py` (fixtures: `golden_daily_*.ccreplay`). Regenerate the daily fixture with `python3 verification/generate_daily_fixture.py` after an intentional daily-gameplay change.
+- **Daily challenges**: mode `daily` plays one challenge per UTC day from `src/data/challenges.json`, seeded from the date (`ChallengeDefinitions.js`). Per-day bests live in `SaveData.daily`, separate from `stats`. Tests can pin the day with `window.__DAILY_KEY__ = 'YYYY-MM-DD'`.
 - **Unit tests**: `npm run test:replay`
 
 Playwright replay tests must use `ReplayPlayer.runToCompletion()` (fixed 16 ms steps), not wall-clock waits.
@@ -300,6 +303,7 @@ npm run build          # or: npm run verify:build (release WASM + Vite)
 npm run verify         # release build + one fast Playwright smoke test (verify_juice.py)
 npm run verify:smoke   # just the smoke test, assumes dist/ already built
 npm run verify:pwa     # offline service-worker assertions, assumes dist/ already built
+npm run verify:replay  # golden campaign + daily replays (exact score), assumes dist/ already built
 npm run verify:postfx  # canvas-context + webgl post-FX + backend recovery
 npm run verify:visual  # canonical scripts + baseline pixel-diff gate (blocking in CI)
 npm run verify:visual:stability  # run each canonical script 3x; fail unless captures are identical
@@ -473,7 +477,7 @@ Visual-only particle integration (trail, dust, aura/ember) can run on a **Dedica
 
 ## Common Tasks for Agents
 
-- **Add a level, arc, power-up variant, hazard or boss**: edit `src/data/*.json`. No code is needed if you reuse an existing effect or hazard kind. Content is validated when it loads, and `npm run test:content` reports every problem with its path. See [`docs/CONTENT.md`](docs/CONTENT.md).
+- **Add a level, arc, power-up variant, hazard, boss or daily challenge**: edit `src/data/*.json`. No code is needed if you reuse an existing effect or hazard kind. Content is validated when it loads, and `npm run test:content` reports every problem with its path. See [`docs/CONTENT.md`](docs/CONTENT.md).
 - **Add a new color**: Update `COLORS` in `src/modules/Constants.js`. Ensure `GAME_CONFIG.lanes` and renderer logic handle the palette size.
 - **Add a new particle type**: Add the class/type in `src/modules/Entities.js`, update the particle update/render logic in `Game.js` and `Renderer.js`. If it spawns frequently, consider adding it to the `ParticlePool` in `Game.js`.
 - **Add a new WASM function**: Write it in the appropriate `src/assembly/*.ts` file, re-export from `index.ts`, add a wrapper + JS fallback in `WasmManager.js`, add the name to `WASM_MANAGER_WASM_EXPORTS`, then call it from `Game.js` or `Entities.js`.

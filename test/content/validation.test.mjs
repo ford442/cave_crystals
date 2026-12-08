@@ -4,6 +4,7 @@ import { describe, it } from 'node:test';
 import campaignData from '../../src/data/campaign.json' with { type: 'json' };
 import powerUpData from '../../src/data/powerups.json' with { type: 'json' };
 import bossData from '../../src/data/bosses.json' with { type: 'json' };
+import challengeData from '../../src/data/challenges.json' with { type: 'json' };
 import {
     validateContent,
     validateCampaign,
@@ -14,7 +15,7 @@ import {
 import { buildContentRegistry, CONTENT } from '../../src/modules/content/ContentRegistry.js';
 
 function freshBundle() {
-    return structuredClone({ campaign: campaignData, powerUps: powerUpData, bosses: bossData });
+    return structuredClone({ campaign: campaignData, powerUps: powerUpData, bosses: bossData, challenges: challengeData });
 }
 
 /**
@@ -36,6 +37,7 @@ function expectError(mutate, expected) {
 const level = (b, id) => b.campaign.arcs.flatMap(a => a.levels).find(l => l.id === id);
 const powerUp = (b, id) => b.powerUps.powerUps.find(p => p.id === id);
 const boss = (b, id) => b.bosses.bosses.find(x => x.id === id);
+const challenge = (b, id) => b.challenges.challenges.find(x => x.id === id);
 
 describe('shipped content', () => {
     it('validates with zero errors', () => {
@@ -248,5 +250,35 @@ describe('boss validation', () => {
     it('bounds formation phases to what the WASM formation table supports', () => {
         expectError(b => { boss(b, 'convergence').phases[0].formationPhase = -1; }, /formationPhase: must be >= 0/);
         expectError(b => { boss(b, 'convergence').phases[0].formationPhase = 99; }, /formationPhase: must be <= 15/);
+    });
+});
+
+describe('daily challenge validation', () => {
+    it('loads the shipped challenge pool', () => {
+        assert.ok(CONTENT.challenges.length >= 2);
+        assert.ok(CONTENT.challengesById.has('wide_open'));
+        assert.ok(Object.isFrozen(CONTENT.challenges[0]));
+    });
+
+    it('rejects duplicate ids and objective types that need more than one run', () => {
+        expectError(b => { challenge(b, 'pure_skill').id = 'wide_open'; }, /challenges\[\d+\]\.id: duplicate id "wide_open"/);
+        expectError(b => { challenge(b, 'wide_open').objective.type = 'streak'; }, /objective\.type: "streak" is not one of score, survival/);
+    });
+
+    it('checks bans and hazards against the catalog and the lane count', () => {
+        expectError(b => { challenge(b, 'slow_bloom').bannedPowerUps = ['ghost']; }, /bannedPowerUps\[0\]: unknown power-up "ghost"/);
+        expectError(b => { challenge(b, 'aftershock').hazards[0].laneCount = 99; }, /hazards\[0\]\.laneCount: 99 exceeds/);
+        expectError(b => { challenge(b, 'wide_open').lanes = 40; }, /lanes: must be <= 12/);
+    });
+
+    it('requires a salt', () => {
+        expectError(b => { delete b.challenges.salt; }, /challenges\.salt: is required/);
+    });
+
+    it('bundles without challenges still validate (fixture compatibility)', () => {
+        const bundle = freshBundle();
+        delete bundle.challenges;
+        assert.deepEqual(validateContent(bundle), []);
+        assert.equal(buildContentRegistry(bundle).challenges.length, 0);
     });
 });

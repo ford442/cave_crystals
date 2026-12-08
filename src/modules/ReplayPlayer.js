@@ -1,6 +1,6 @@
 // @ts-check
 
-import { isInputEvent, parseReplayFile } from './replayFormat.js';
+import { parseReplayFile } from './replayFormat.js';
 
 /**
  * Replays normalized input events into Game at recorded game-clock times.
@@ -17,8 +17,6 @@ export class ReplayPlayer {
         this._complete = false;
         /** @type {import('./replayFormat.js').ReplayEvent[]} */
         this._milestones = [];
-        /** @type {number} */
-        this._endTime = 0;
         /** @type {boolean} */
         this._stepMode = false;
     }
@@ -43,10 +41,6 @@ export class ReplayPlayer {
         this._active = false;
         this._complete = false;
         this._milestones = [];
-        const inputEvents = this._file.events.filter(isInputEvent);
-        this._endTime = inputEvents.length > 0
-            ? inputEvents[inputEvents.length - 1].t
-            : 0;
         return this._file;
     }
 
@@ -66,20 +60,28 @@ export class ReplayPlayer {
     }
 
     /**
+     * Dispatch every event stamped strictly before `gameClockMs`.
+     *
+     * Called after the frame's clock has advanced and before that frame simulates. Live input
+     * stamped `t` happened *between* frames: after the frame that brought the clock to `t`,
+     * before the next one. So an event at `t` must run at the start of the first frame whose
+     * clock is past `t`. Using `<=` here replayed every input one frame early, and a recorded
+     * run's score did not reproduce.
+     *
      * @param {import('./Game.js').Game} game
-     * @param {number} gameClockMs
+     * @param {number} gameClockMs Clock after this frame's advance.
      */
     applyEvents(game, gameClockMs) {
         if (!this._file || !this._active || this._complete) return;
 
         while (this._nextIndex < this._file.events.length) {
             const event = this._file.events[this._nextIndex];
-            if (event.t > gameClockMs) break;
+            if (event.t >= gameClockMs) break;
             this._dispatchEvent(game, event);
             this._nextIndex++;
         }
 
-        if (this._nextIndex >= this._file.events.length && gameClockMs >= this._endTime) {
+        if (this._nextIndex >= this._file.events.length) {
             this._complete = true;
             this._active = false;
         }

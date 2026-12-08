@@ -104,6 +104,16 @@ const RUNTIME_CONFIG_FIELDS = {
 };
 
 /** @type {FieldSpec} */
+const HAZARDS_SPEC = {
+    type: 'array',
+    items: {
+        type: 'object',
+        allowUnknown: true, // per-kind fields are checked in validateHazard()
+        fields: { kind: { type: 'string', required: true, enum: Object.keys(HAZARD_KINDS) } },
+    },
+};
+
+/** @type {FieldSpec} */
 const LEVEL_SPEC = {
     type: 'object',
     fields: {
@@ -120,14 +130,7 @@ const LEVEL_SPEC = {
         },
         description: nameSpec,
         bossId: { type: 'string', pattern: ID_PATTERN },
-        hazards: {
-            type: 'array',
-            items: {
-                type: 'object',
-                allowUnknown: true, // per-kind fields are checked in validateHazard()
-                fields: { kind: { type: 'string', required: true, enum: Object.keys(HAZARD_KINDS) } },
-            },
-        },
+        hazards: HAZARDS_SPEC,
         powerUpPool: { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', pattern: ID_PATTERN } },
     },
 };
@@ -254,6 +257,41 @@ export const BOSS_CATALOG_SPEC = {
                             },
                         },
                     },
+                },
+            },
+        },
+    },
+};
+
+/** Objective types a daily challenge may use (it is one run, so streak/clearance don't fit). */
+export const CHALLENGE_OBJECTIVE_IDS = /** @type {const} */ (['score', 'survival']);
+
+/** @type {FieldSpec} */
+export const CHALLENGE_CATALOG_SPEC = {
+    type: 'object',
+    fields: {
+        salt: { type: 'string', required: true, minLength: 1 },
+        challenges: {
+            type: 'array',
+            required: true,
+            minItems: 1,
+            items: {
+                type: 'object',
+                fields: {
+                    id: idSpec,
+                    name: nameSpec,
+                    description: nameSpec,
+                    ...RUNTIME_CONFIG_FIELDS,
+                    objective: {
+                        type: 'object',
+                        required: true,
+                        fields: {
+                            type: { type: 'string', required: true, enum: CHALLENGE_OBJECTIVE_IDS },
+                            target: { type: 'number', required: true, exclusiveMin: 0 },
+                        },
+                    },
+                    bannedPowerUps: { type: 'array', uniqueItems: true, items: { type: 'string', pattern: ID_PATTERN } },
+                    hazards: HAZARDS_SPEC,
                 },
             },
         },
@@ -489,11 +527,56 @@ export function validateCampaign(data, refs = {}) {
 }
 
 /**
- * Validate every content file together, including cross-file references.
- * @param {{ campaign: unknown, powerUps: unknown, bosses: unknown }} bundle
+ * @param {unknown} data challenges.json contents
+ * @param {{ powerUps?: any[], drops?: Record<string, any> }} [refs]
  * @returns {string[]}
  */
-export function validateContent({ campaign, powerUps, bosses }) {
+export function validateChallenges(data, refs = {}) {
+    /** @type {string[]} */
+    const errors = [];
+    checkValue(data, { ...CHALLENGE_CATALOG_SPEC, required: true }, 'challenges', errors);
+    if (!isObject(data)) return errors;
+
+    const list = arr(data.challenges);
+    checkUniqueBy(list, 'id', 'challenges.challenges', errors);
+    const powerUpIds = refs.powerUps ? new Set(refs.powerUps.filter(isObject).map(p => p.id)) : null;
+
+    list.forEach((challenge, i) => {
+        if (!isObject(challenge)) return;
+        const path = `challenges.challenges[${i}]`;
+        const h = challenge.crystalHeight;
+        if (isObject(h) && typeof h.min === 'number' && typeof h.max === 'number' && h.min > h.max) {
+            errors.push(`${path}.crystalHeight: min (${h.min}) is greater than max (${h.max})`);
+        }
+        const lanes = typeof challenge.lanes === 'number' ? challenge.lanes : MAX_LANES;
+        const colors = typeof challenge.colorCount === 'number' ? challenge.colorCount : MAX_COLORS;
+        arr(challenge.hazards).forEach((hz, k) => {
+            if (isObject(hz)) validateHazard(hz, lanes, colors, `${path}.hazards[${k}]`, errors);
+        });
+        if (powerUpIds) {
+            arr(challenge.bannedPowerUps).forEach((id, k) => {
+                if (typeof id === 'string' && !powerUpIds.has(id)) {
+                    errors.push(`${path}.bannedPowerUps[${k}]: unknown power-up "${id}"`);
+                }
+            });
+            // The drop pool is the whole catalog minus bans (ChallengeDefinitions.getChallengePowerUpPool).
+            if (refs.powerUps && refs.drops) {
+                const banned = new Set(arr(challenge.bannedPowerUps));
+                const pool = [...powerUpIds].filter(id => !banned.has(id));
+                checkPoolReach(`${path}.bannedPowerUps`, pool, refs.powerUps, refs.drops, errors);
+            }
+        }
+    });
+    return errors;
+}
+
+/**
+ * Validate every content file together, including cross-file references.
+ * `challenges` is optional so fixture bundles that predate daily challenges still validate.
+ * @param {{ campaign: unknown, powerUps: unknown, bosses: unknown, challenges?: unknown }} bundle
+ * @returns {string[]}
+ */
+export function validateContent({ campaign, powerUps, bosses, challenges }) {
     const powerUpErrors = validatePowerUps(powerUps);
     const powerUpList = isObject(powerUps) ? arr(powerUps.powerUps) : [];
     const powerUpIds = new Set(powerUpList.filter(isObject).map(p => p.id));
@@ -503,7 +586,13 @@ export function validateContent({ campaign, powerUps, bosses }) {
         powerUps: powerUpList,
         drops: isObject(powerUps) && isObject(powerUps.drops) ? powerUps.drops : undefined,
     });
-    return [...campaignErrors, ...powerUpErrors, ...bossErrors];
+    const challengeErrors = challenges === undefined
+        ? []
+        : validateChallenges(challenges, {
+            powerUps: powerUpList,
+            drops: isObject(powerUps) && isObject(powerUps.drops) ? powerUps.drops : undefined,
+        });
+    return [...campaignErrors, ...powerUpErrors, ...bossErrors, ...challengeErrors];
 }
 
 export class ContentValidationError extends Error {
@@ -516,7 +605,7 @@ export class ContentValidationError extends Error {
 }
 
 /**
- * @param {{ campaign: unknown, powerUps: unknown, bosses: unknown }} bundle
+ * @param {{ campaign: unknown, powerUps: unknown, bosses: unknown, challenges?: unknown }} bundle
  */
 export function assertValidContent(bundle) {
     const errors = validateContent(bundle);

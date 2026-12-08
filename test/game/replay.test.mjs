@@ -5,6 +5,7 @@ import {
     REPLAY_VERSION,
     parseReplayFile,
     isInputEvent,
+    snapshotReplayConfig,
 } from '../../src/modules/replayFormat.js';
 import { ReplayRecorder } from '../../src/modules/ReplayRecorder.js';
 import { ReplayPlayer } from '../../src/modules/ReplayPlayer.js';
@@ -124,9 +125,32 @@ describe('ReplayPlayer', () => {
             ],
         });
         player._active = true;
-        player.applyEvents(game, 16);
+        player.applyEvents(game, 32);
 
         assert.deepEqual(actions, ['aim:4:replay', 'fire:replay']);
+    });
+
+    it('applies an input stamped t at the start of the first frame past t, like live play', () => {
+        // Live: the frame that advances the clock to 16 simulates, then the player fires
+        // (stamped 16), then the frame advancing to 32 simulates with the new spore.
+        const game = makeMockGame();
+        const fired = [];
+        game.shootSpore = () => { fired.push(game.state.gameClockMs); };
+        game.update = () => {};
+        const player = game.replay.player;
+        player.load({
+            version: REPLAY_VERSION,
+            seed: 1,
+            config: { gameMode: 'campaign', graphics: 'high', levelIndex: 0 },
+            events: [{ t: 0, type: 'start' }, { t: 16, type: 'fire' }],
+        });
+        player.start(game);
+        player.step(game, 16);
+        assert.deepEqual(fired, [], 'not before the frame that reached t has simulated');
+        assert.equal(player.isComplete(), false);
+        player.step(game, 16);
+        assert.deepEqual(fired, [32]);
+        assert.equal(player.isComplete(), true);
     });
 });
 
@@ -145,5 +169,49 @@ describe('isInputEvent', () => {
     it('classifies milestone events as non-input', () => {
         assert.equal(isInputEvent({ t: 1, type: 'fire' }), true);
         assert.equal(isInputEvent({ t: 1, type: 'milestone', kind: 'match' }), false);
+    });
+});
+
+describe('daily replay config (v2)', () => {
+    const events = [{ t: 0, type: 'start' }, { t: 16, type: 'fire' }];
+
+    it('round-trips dailyKey and challengeId', () => {
+        const file = parseReplayFile({
+            version: 2,
+            seed: 7,
+            config: { gameMode: 'daily', graphics: 'high', levelIndex: 0, dailyKey: '2026-12-08', challengeId: 'wide_open' },
+            events,
+        });
+        assert.equal(file.version, 2);
+        assert.equal(file.config.dailyKey, '2026-12-08');
+        assert.equal(file.config.challengeId, 'wide_open');
+    });
+
+    it('rejects a daily replay without its day or challenge', () => {
+        assert.throws(() => parseReplayFile({
+            version: 2, seed: 7, config: { gameMode: 'daily', challengeId: 'wide_open' }, events,
+        }), /dailyKey/);
+        assert.throws(() => parseReplayFile({
+            version: 2, seed: 7, config: { gameMode: 'daily', dailyKey: '2026-12-08' }, events,
+        }), /challengeId/);
+    });
+
+    it('still loads version 1 files and drops daily fields outside daily mode', () => {
+        const v1 = parseReplayFile({ version: 1, seed: 1, config: { gameMode: 'campaign' }, events });
+        assert.equal(v1.version, 1);
+        assert.equal(v1.config.dailyKey, undefined);
+        assert.deepEqual(
+            Object.keys(snapshotReplayConfig({ gameMode: 'endless', graphics: 'high', levelIndex: 0, dailyKey: 'x' })),
+            ['gameMode', 'graphics', 'levelIndex']
+        );
+    });
+
+    it('the recorder writes the current version with daily fields', () => {
+        const recorder = new ReplayRecorder();
+        recorder.onStart(99, { gameMode: 'daily', graphics: 'high', levelIndex: 0, dailyKey: '2026-12-08', challengeId: 'wide_open' });
+        const out = recorder.export({ finalScore: 0 });
+        assert.equal(out.version, REPLAY_VERSION);
+        assert.equal(out.config.challengeId, 'wide_open');
+        assert.deepEqual(parseReplayFile(out).config, out.config);
     });
 });

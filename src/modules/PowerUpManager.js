@@ -33,11 +33,12 @@ export class PowerUpManager {
 
     /**
      * Restrict drops to these ids (a level's `powerUpPool`); pass nothing for the default pool.
+     * An explicit empty array disables drops (a daily challenge that bans every power-up).
      * Unknown ids are ignored — content validation already rejects them.
      * @param {readonly string[] | null} [ids]
      */
     setPool(ids) {
-        this._pool = ids && ids.length ? ids.filter(id => POWER_UPS[id]) : DEFAULT_POWER_UP_POOL;
+        this._pool = Array.isArray(ids) ? ids.filter(id => POWER_UPS[id]) : DEFAULT_POWER_UP_POOL;
     }
 
     /** @returns {readonly string[]} */

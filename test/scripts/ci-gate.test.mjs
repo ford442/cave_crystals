@@ -49,6 +49,7 @@ describe('merge gate', () => {
         'npm run build',
         'npm run verify:smoke',
         'npm run verify:pwa',
+        'npm run verify:replay',
         'npm run verify:postfx',
         'npm run verify:visual',
     ].join(' && ');
@@ -71,6 +72,7 @@ describe('merge gate', () => {
         assert.match(ci, /run: npm run build\b/);
         assert.match(ci, /run: npm run verify:smoke\b/);
         assert.match(ci, /run: npm run verify:pwa\b/);
+        assert.match(ci, /run: npm run verify:replay\b/);
         assert.match(ci, /run: npm run verify:postfx\b/);
         assert.match(ci, /run: npm run verify:visual\b/);
         assert.doesNotMatch(ci, /continue-on-error/, 'every ci.yml job, including visual, is blocking');

@@ -54,13 +54,21 @@ interface Window {
     __WASM_VERBOSE__?: boolean;
     __FORCE_WEBGL_POSTFX__?: boolean;
     __FORCE_CANVAS_POSTFX__?: boolean;
+    /** Test hook: play this `YYYY-MM-DD` daily challenge instead of today's (UTC). */
+    __DAILY_KEY__?: string;
     __toggleDevPerf__?: (force?: boolean) => boolean;
     game?: import('./modules/Game.js').Game;
     SoundManager?: typeof import('./modules/Audio.js').SoundManager;
     __pendingReplay__?: {
         version: number;
         seed: number;
-        config: { gameMode: 'campaign' | 'endless'; graphics: string; levelIndex: number };
+        config: {
+            gameMode: 'campaign' | 'endless' | 'daily';
+            graphics: string;
+            levelIndex: number;
+            dailyKey?: string;
+            challengeId?: string;
+        };
         events: Array<{ t: number; type: string; lane?: number; kind?: string; score?: number }>;
         expect?: { finalScore: number; tolerance?: number };
     };

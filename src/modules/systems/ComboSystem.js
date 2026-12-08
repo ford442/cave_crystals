@@ -3,6 +3,7 @@
 import { SoundManager } from '../Audio.js';
 import { SoulParticle } from '../Entities.js';
 import * as gameplayRng from '../GameplayRng.js';
+import { ENDLESS_CONFIG } from '../LevelDefinitions.js';
 import {
     applyMatchCombo,
     applyMismatchCombo,
@@ -19,6 +20,22 @@ export class ComboSystem {
     constructor(game, juice) {
         this.game = game;
         this.juice = juice;
+    }
+
+    /**
+     * Add to the score and run score-threshold rules (endless wave level-up).
+     * @param {number} points
+     */
+    creditScore(points) {
+        const game = this.game;
+        game.state.score += points;
+        if (game.progression.isEndless()) {
+            const newLevel = Math.floor(game.state.score / ENDLESS_CONFIG.growth.scoreDivisor) + 1;
+            if (newLevel > game.state.level) {
+                game.state.level = newLevel;
+                game.triggerLevelUp();
+            }
+        }
     }
 
     /**
@@ -50,9 +67,14 @@ export class ComboSystem {
 
             this.juice.triggerResonance(color);
 
+            // Score is Tier-1: credit it now, at the (deterministic) collision. The orbs only
+            // animate it into the HUD; their flight uses Tier-2 Math.random, so crediting on
+            // arrival let visual randomness change when growth sped up (docs/DETERMINISM.md).
+            this.creditScore(points);
             for (let k = 0; k < soulCount; k++) {
                 let val = Math.floor(points / soulCount);
                 if (k === 0) val += points % soulCount;
+                state.pendingOrbScore += val;
                 state.soulParticles.push(new SoulParticle(x, y, color, tx, ty, val));
             }
 

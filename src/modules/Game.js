@@ -25,6 +25,8 @@ import * as gameplayRng from './GameplayRng.js';
 import { ReplayRecorder } from './ReplayRecorder.js';
 import { ReplayPlayer } from './ReplayPlayer.js';
 import { parseReplayFile } from './replayFormat.js';
+import { getDailyChallenge, getDailyKey } from './ChallengeDefinitions.js';
+import { DailyChallengeUi } from './DailyChallengeUi.js';
 
 /** Keys that use a held on-activate power-up (from each definition's `activateKey`). */
 const ACTIVATE_KEYS = new Set(
@@ -127,6 +129,7 @@ export class Game {
             shake: 0,
             shakeVel: 0, // Spring velocity for natural shake settle
             displayScore: 0,
+            pendingOrbScore: 0,
             impactFlash: 0,
             impactFlashColor: '#fff',
             sleepTimer: 0, // For hit stop / impact freeze
@@ -188,6 +191,9 @@ export class Game {
             recorder: new ReplayRecorder(),
             player: new ReplayPlayer(),
         };
+        /** @type {boolean} True while the session is live play (not replay playback). */
+        this._sessionIsLive = false;
+        this.dailyUi = new DailyChallengeUi(this);
 
         this._sessionBestCombo = 0;
         /** @type {number} */
@@ -334,6 +340,7 @@ export class Game {
         if (this.ui.powerUpActivateBtn) {
             this.ui.powerUpActivateBtn.addEventListener('click', () => this.activateHeldPowerUp());
         }
+        this.dailyUi.bind();
     }
 
     resize() {
@@ -352,7 +359,8 @@ export class Game {
             this.replay.player.start(this);
             return;
         }
-        this._beginSession(this._buildReplayConfigFromSettings(), this._createRunSeed(), {
+        const config = this._buildReplayConfigFromSettings();
+        this._beginSession(config, this._createRunSeed(config), {
             skipTutorial: false,
             record: true,
         });
@@ -372,15 +380,40 @@ export class Game {
     /** @returns {import('./replayFormat.js').ReplayConfig} */
     _buildReplayConfigFromSettings() {
         const settings = this.settings.get();
-        return {
+        /** @type {import('./replayFormat.js').ReplayConfig} */
+        const config = {
             gameMode: /** @type {import('./types.js').GameMode} */ (settings.gameMode),
             graphics: settings.graphics,
             levelIndex: this.progression.levelIndex,
         };
+        if (config.gameMode === 'daily') {
+            const challenge = getDailyChallenge(this.getCurrentDailyKey());
+            config.levelIndex = 0;
+            config.dailyKey = challenge.dailyKey;
+            config.challengeId = challenge.definition.id;
+        }
+        return config;
     }
 
-    /** @returns {number} */
-    _createRunSeed() {
+    /**
+     * Today's daily key (UTC), or the `window.__DAILY_KEY__` test override.
+     * @returns {string}
+     */
+    getCurrentDailyKey() {
+        const override = typeof window !== 'undefined' ? window.__DAILY_KEY__ : undefined;
+        return override || getDailyKey(new Date());
+    }
+
+    /**
+     * Daily runs use the day's seed so every player gets the same crystals and spores;
+     * other modes roll a fresh one.
+     * @param {import('./replayFormat.js').ReplayConfig} config
+     * @returns {number}
+     */
+    _createRunSeed(config) {
+        if (config.gameMode === 'daily' && config.dailyKey) {
+            return getDailyChallenge(config.dailyKey, { challengeId: config.challengeId }).seed;
+        }
         return Math.floor(Math.random() * 0xffffffff);
     }
 
@@ -408,12 +441,25 @@ export class Game {
             gameplayRng.next
         );
 
+        // Daily runs ignore the campaign level, but must not lose the player's place in it.
+        const campaignLevelIndex = this.progression.levelIndex;
+
         this.save.recordGameStart();
         this._sessionBestCombo = 0;
         this.systems.achievements.resetSession();
         this.progression.reset();
         this.progression.setMode(config.gameMode);
-        if (config.levelIndex > 0) {
+        const challenge = config.gameMode === 'daily' && config.dailyKey
+            ? getDailyChallenge(config.dailyKey, { challengeId: config.challengeId })
+            : null;
+        this.progression.setChallenge(challenge);
+        this._sessionIsLive = options.record;
+        if (challenge && options.record) {
+            this.save.recordDailyStart(challenge.dailyKey, challenge.definition.id);
+        }
+        if (challenge) {
+            this.progression.levelIndex = campaignLevelIndex;
+        } else if (config.levelIndex > 0) {
             this.progression.levelIndex = Math.min(config.levelIndex, LEVELS.length - 1);
         }
         this.powerUps.reset();
@@ -427,6 +473,7 @@ export class Game {
         this.state.paused = false;
         this.state.gameClockMs = 0;
         this.state.score = 0;
+        this.state.pendingOrbScore = 0;
         this.state.level = 1;
         this.state.growthMultiplier = 1;
         this.state.combo = 0;
@@ -516,6 +563,8 @@ export class Game {
         this.hazards.configure(level.hazards, { lanes: spawn.lanes, colorCount: spawn.colorCount });
         this.powerUps.setPool(level.powerUpPool);
         this.state.hazards = this.hazards.getRenderState();
+
+        if (this.progression.isDaily()) return;
 
         // Arc banner on the first level of every arc after the first.
         const arc = getArcForLevelId(level.id);
@@ -987,6 +1036,42 @@ export class Game {
 
     showGameOverStats() {
         this.settings.updateGameOverStats();
+        this.dailyUi.showGameOver();
+    }
+
+    /**
+     * The daily target was reached. The run keeps going so the score can climb; this only
+     * celebrates and marks the run as cleared.
+     */
+    handleChallengeCleared() {
+        const challenge = this.progression.challenge;
+        if (!challenge || this.progression.challengeCleared) return;
+        this.progression.challengeCleared = true;
+        this.replay.recorder.onMilestone(this, { kind: 'dailyCleared', score: this.state.score });
+
+        SoundManager.levelUp();
+        const m = this.state.motionScale;
+        const cx = this.renderer.width / 2;
+        const cy = this.renderer.height / 2;
+        this.state.shake = Math.max(this.state.shake, 20 * m);
+        this.state.impactFlash = 0.6 * m;
+        this.state.impactFlashColor = '#FFD700';
+        this.createFloatingText(cx, cy, 'DAILY CLEARED!', '#FFD700', 3.0);
+        this.createShockwave(cx, cy, '#FFD700');
+        this.updateUI();
+    }
+
+    /**
+     * Daily game over: store today's personal best. Replays never write records.
+     */
+    finishDailyRun() {
+        const challenge = this.progression.challenge;
+        if (!challenge || !this.progression.isDaily() || !this._sessionIsLive) return;
+        const { record, newBest } = this.save.recordDailyResult(challenge.dailyKey, challenge.definition.id, {
+            score: this.state.score,
+            cleared: this.progression.challengeCleared,
+        });
+        this.dailyUi.setLastResult({ record, newBest, score: this.state.score });
     }
 
     /** @param {number} dt */
