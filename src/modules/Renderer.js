@@ -124,6 +124,11 @@ export class Renderer {
         host.activePalette = gameState.colorPalette || DEFAULT_PALETTE;
         host.colorBlindMode = Boolean(gameState.colorBlindMode);
 
+        // Start every frame from a known state so a composite op/alpha leaked by a prior
+        // frame (or inherited by a freshly swapped display canvas) can't tint this one.
+        host.ctx.setTransform(1, 0, 0, 1, 0, 0);
+        host.ctx.globalCompositeOperation = 'source-over';
+        host.ctx.globalAlpha = 1.0;
         host.ctx.fillStyle = 'rgba(0, 0, 10, 1.0)';
         host.ctx.fillRect(0, 0, host.width, host.height);
 
