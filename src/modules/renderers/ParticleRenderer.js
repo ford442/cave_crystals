@@ -494,7 +494,10 @@ export class ParticleRenderer {
     }
 
     drawFloatingText(ft) {
-        this.host.ctx.setTransform(1, 0, 0, 1, ft.x, ft.y);
+        // Draw relative to the current (camera shake/zoom) transform so the popup stays
+        // pinned to its world-space impact point instead of drifting in screen space.
+        this.host.ctx.save();
+        this.host.ctx.translate(ft.x, ft.y);
         // Apply rotation for high-value combo texts
         if (ft.rotation) {
             this.host.ctx.rotate(ft.rotation);
@@ -517,7 +520,6 @@ export class ParticleRenderer {
         this.host.ctx.fillStyle = ft.color;
         this.host.ctx.fillText(ft.text, 0, 0);
     
-        this.host.ctx.setTransform(1, 0, 0, 1, 0, 0);
-        this.host.ctx.globalAlpha = 1.0;
+        this.host.ctx.restore();
     }
 }

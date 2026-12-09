@@ -649,6 +649,9 @@ export class FloatingText {
         this.x = x;
         this.y = y;
         this.text = text;
+        /** Label without a merge counter; see JuiceSystem#createMergingFloatingText. */
+        this.baseText = text;
+        this.repeatCount = 1;
         this.color = color;
         this.life = 1.0;
         this.vy = -2; // Move upwards

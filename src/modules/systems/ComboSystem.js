@@ -114,7 +114,7 @@ export class ComboSystem {
             state.impactFlashColor = '#f00';
             state.sleepTimer = state.reducedMotion ? 0 : magnitudes.sleepTimer;
             if (x !== undefined && y !== undefined) {
-                this.juice.createFloatingText(x, y, 'MISS', '#f00');
+                this.juice.createMergingFloatingText(x, y, 'MISS', '#f00');
                 this.juice.createImpactSparks(x, y, '#888', 2);
             }
         }
