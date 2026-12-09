@@ -9,10 +9,11 @@ new *kind* of behaviour.
 | `src/data/campaign.json` | Endless tuning plus campaign **arcs**, each with an ordered list of levels |
 | `src/data/powerups.json` | Drop tuning, the default drop pool, and the power-up catalog |
 | `src/data/bosses.json` | Boss encounters (see [BOSSES.md](BOSSES.md)) |
+| `src/data/challenges.json` | The daily-challenge pool and its seed salt (see [Daily challenges](#daily-challenges-challengesjson)) |
 
 ## Validation (fail fast)
 
-`src/modules/content/ContentRegistry.js` imports all three files, validates them together
+`src/modules/content/ContentRegistry.js` imports all four files, validates them together
 with `validateContent()` (`src/modules/content/validateContent.js`), deep-freezes the result
 and exposes indexed lookups. A bad file throws a `ContentValidationError` that lists **every**
 problem with its path, for example:
@@ -97,6 +98,43 @@ hazards are deterministic under replay.
 Held items are used in catalog order, so put a new variant after the original if the original
 should be spent first. `defaultPool` order and rarities feed the seeded drop roll. Changing
 them changes every existing replay that uses the default pool, including the golden fixture.
+
+## Daily challenges (`challenges.json`)
+
+Each UTC day plays one challenge from `challenges`. `ChallengeDefinitions.js` picks it by
+hashing the date (`YYYY-MM-DD`) with `salt`, and the day's gameplay seed is a second hash of the
+same date. Every player gets the same challenge, crystals and spore colors on the same day.
+
+```json
+{
+  "id": "slow_bloom",
+  "name": "Slow Bloom",
+  "description": "Gentle growth, but freezes are banned. Score 2000 to clear.",
+  "lanes": 7,
+  "colorCount": 5,
+  "crystalHeight": { "min": 20, "max": 45 },
+  "growth": { "baseMultiplier": 0.7, "scoreDivisor": 900 },
+  "objective": { "type": "score", "target": 2000 },
+  "bannedPowerUps": ["freeze", "temporal_drift"],
+  "hazards": []
+}
+```
+
+| Field | Notes |
+|-------|-------|
+| `lanes`, `colorCount`, `crystalHeight`, `growth` | Same rules as a campaign level. |
+| `objective` | `score` or `survival` only. Reaching it marks the day **cleared**, and the run keeps going until the crystals close, so the score can climb. |
+| `bannedPowerUps` | Optional. The drop pool is the whole power-up catalog minus these. Ban them all for a no-power-up day. |
+| `hazards` | Optional. Any hazard kind, checked against the challenge's lanes and colors. |
+
+The challenge runs as a single level (`challengeToLevel()`), so there is no daily-specific
+gameplay code. Bosses are not allowed.
+
+**Changing the pool:** adding, removing or reordering challenges changes which challenge
+future (and past) dates pick. Changing `salt` reshuffles every date and every daily seed.
+Committed daily replays pin `config.challengeId`, so they keep playing the challenge they
+were recorded against. Editing a pinned challenge's numbers still changes its outcome, so
+regenerate the golden fixture (see [REPLAY.md](REPLAY.md#daily-challenge-replays)).
 
 ## Adding a new *kind*
 

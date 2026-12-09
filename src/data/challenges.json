@@ -1,0 +1,73 @@
+{
+  "salt": "cave-crystals-daily-v1",
+  "challenges": [
+    {
+      "id": "wide_open",
+      "name": "Wide Open",
+      "description": "Nine lanes, every color. Score 1500 to clear.",
+      "lanes": 9,
+      "colorCount": 5,
+      "crystalHeight": { "min": 20, "max": 55 },
+      "growth": { "baseMultiplier": 0.9, "scoreDivisor": 600 },
+      "objective": { "type": "score", "target": 1500 }
+    },
+    {
+      "id": "tight_squeeze",
+      "name": "Tight Squeeze",
+      "description": "Four lanes, three colors, fast growth. Survive 60 seconds.",
+      "lanes": 4,
+      "colorCount": 3,
+      "crystalHeight": { "min": 40, "max": 80 },
+      "growth": { "baseMultiplier": 1.35, "scoreDivisor": 500 },
+      "objective": { "type": "survival", "target": 60 }
+    },
+    {
+      "id": "pure_skill",
+      "name": "Pure Skill",
+      "description": "No power-ups drop today. Score 1000 to clear.",
+      "lanes": 6,
+      "colorCount": 4,
+      "crystalHeight": { "min": 25, "max": 60 },
+      "growth": { "baseMultiplier": 1.0, "scoreDivisor": 700 },
+      "objective": { "type": "score", "target": 1000 },
+      "bannedPowerUps": ["rainbow", "freeze", "lane_shockwave", "temporal_drift", "prism_volley", "fault_quake"]
+    },
+    {
+      "id": "slow_bloom",
+      "name": "Slow Bloom",
+      "description": "Gentle growth, but freezes are banned. Score 2000 to clear.",
+      "lanes": 7,
+      "colorCount": 5,
+      "crystalHeight": { "min": 20, "max": 45 },
+      "growth": { "baseMultiplier": 0.7, "scoreDivisor": 900 },
+      "objective": { "type": "score", "target": 2000 },
+      "bannedPowerUps": ["freeze", "temporal_drift"]
+    },
+    {
+      "id": "aftershock",
+      "name": "Aftershock",
+      "description": "Tremors every few seconds. Survive 75 seconds.",
+      "lanes": 7,
+      "colorCount": 4,
+      "crystalHeight": { "min": 25, "max": 55 },
+      "growth": { "baseMultiplier": 0.9, "scoreDivisor": 700 },
+      "objective": { "type": "survival", "target": 75 },
+      "hazards": [
+        { "kind": "tremor", "intervalMs": 8000, "warningMs": 1600, "growth": 26, "laneCount": 1 }
+      ]
+    },
+    {
+      "id": "prism_storm",
+      "name": "Prism Storm",
+      "description": "Lanes shift color without warning. Score 1200 to clear.",
+      "lanes": 6,
+      "colorCount": 5,
+      "crystalHeight": { "min": 20, "max": 50 },
+      "growth": { "baseMultiplier": 0.95, "scoreDivisor": 650 },
+      "objective": { "type": "score", "target": 1200 },
+      "hazards": [
+        { "kind": "color_shift", "intervalMs": 5500, "warningMs": 1200, "laneCount": 2 }
+      ]
+    }
+  ]
+}

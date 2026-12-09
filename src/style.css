@@ -504,6 +504,51 @@ button:active {
     box-shadow: 0 0 18px rgba(0, 204, 255, 0.45);
 }
 
+/* Daily challenge panel (start screen) */
+.daily-panel {
+    max-width: 420px;
+    margin: 8px auto 4px;
+    padding: 10px 16px;
+    text-align: left;
+    background: rgba(8, 20, 40, 0.75);
+    border: 1px solid rgba(255, 215, 0, 0.45);
+    border-radius: 8px;
+    box-shadow: 0 0 14px rgba(255, 215, 0, 0.18);
+}
+
+.daily-name {
+    color: #ffd700;
+    font-size: 1.2rem;
+    font-weight: bold;
+    margin-top: 4px;
+}
+
+.daily-description {
+    margin: 4px 0 6px;
+    font-size: 0.9rem;
+}
+
+.daily-modifiers {
+    margin: 0 0 6px;
+    padding-left: 18px;
+    font-size: 0.85rem;
+    color: #cfe9ff;
+}
+
+.daily-best,
+.daily-countdown {
+    font-size: 0.85rem;
+    color: #9fdcff;
+}
+
+#gameOverActions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+}
+
 .pwa-update-banner {
     position: fixed;
     left: 50%;

@@ -11,10 +11,11 @@ export const OBJECTIVE_TYPES = {
     CLEARANCE: 'clearance',
 };
 
-/** @type {Readonly<Record<'CAMPAIGN' | 'ENDLESS', GameMode>>} */
+/** @type {Readonly<Record<'CAMPAIGN' | 'ENDLESS' | 'DAILY', GameMode>>} */
 export const GAME_MODES = {
     CAMPAIGN: 'campaign',
     ENDLESS: 'endless',
+    DAILY: 'daily',
 };
 
 /**

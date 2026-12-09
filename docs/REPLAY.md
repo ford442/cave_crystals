@@ -1,17 +1,17 @@
 # Replay format (`.ccreplay`)
 
-Crystal Cave records compact gameplay event logs for deterministic session reproduction, regression testing, and (future) daily-challenge validation.
+Crystal Cave records compact gameplay event logs for deterministic session reproduction, regression testing, and shareable daily-challenge runs.
 
 ## File extension and MIME type
 
 - Extension: `.ccreplay`
 - MIME: `application/vnd.cave-crystals-replay+json`
 
-## Schema (version 1)
+## Schema (version 2)
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "seed": 12345,
   "recordedAt": "2026-07-22T08:00:00.000Z",
   "config": {
@@ -36,7 +36,7 @@ Crystal Cave records compact gameplay event logs for deterministic session repro
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `version` | yes | Integer schema version. Only `1` is supported today. |
+| `version` | yes | Integer schema version. The recorder writes `2`; `1` and `2` load. |
 | `seed` | yes | `u32` gameplay seed applied at session start. |
 | `recordedAt` | no | ISO-8601 timestamp when the file was exported. |
 | `config` | yes | Settings that affect Tier-1 gameplay outcomes (see below). |
@@ -47,15 +47,23 @@ Crystal Cave records compact gameplay event logs for deterministic session repro
 
 | Field | Description |
 |-------|-------------|
-| `gameMode` | `"campaign"` or `"endless"` |
+| `gameMode` | `"campaign"`, `"endless"` or `"daily"` |
 | `graphics` | Quality preset: `"low"`, `"medium"`, `"high"`, or `"auto"` |
-| `levelIndex` | Campaign level index at recording start (`0` = first level) |
+| `levelIndex` | Campaign level index at recording start (`0` = first level; always `0` for daily) |
+| `dailyKey` | Daily only, required: UTC date `YYYY-MM-DD` of the challenge. |
+| `challengeId` | Daily only, required: id of the challenge in `src/data/challenges.json` that was played. |
 
 Playback forces these settings, skips the tutorial, and blocks live pointer/keyboard input.
 
 ### Event timestamps (`t`)
 
 Milliseconds on the **game clock**: accumulated simulation time while `active && !paused`. Pause time is excluded.
+
+An input stamped `t` happened *between* frames: after the frame that advanced the clock to `t`
+simulated, and before the next one. Playback therefore dispatches an event at the start of the
+first frame whose clock is **past** `t`, before that frame simulates
+(`ReplayPlayer.applyEvents`). Before this was fixed, playback dispatched each input one frame
+early, and a recorded run did not reproduce its own score.
 
 ### Input events (drive playback)
 
@@ -76,7 +84,7 @@ When multiple events share a timestamp, ordering is: `start` → `aim` → `fire
 |--------|--------|-------------|
 | `milestone` | `kind`, optional `lane`, `score`, `colorIdx` | Recorded during live play for anti-cheat checks. **Not replayed** into simulation. |
 
-Kinds: `match`, `score`, `levelComplete`.
+Kinds: `match`, `score`, `levelComplete`, `dailyCleared`.
 
 ## Recording (dev)
 
@@ -114,10 +122,38 @@ npm run build
 python3 verification/verify_replay.py
 ```
 
+## Daily challenge replays
+
+A daily run records `config.gameMode: "daily"` with `dailyKey`, `challengeId` and the day's
+seed. Playback resolves the challenge by `challengeId` rather than re-picking it from the pool,
+so the replay stays valid if the pool changes later. It also never writes a personal best.
+
+- **Export:** after a daily run, the game-over screen's **EXPORT REPLAY** button downloads
+  `cave-crystals-daily-YYYY-MM-DD.ccreplay` with `expect.finalScore` set to the run's score.
+  It works in production builds; no dev flag is needed.
+- **Golden fixture:** `verification/fixtures/golden_daily_2026-12-08.ccreplay`, checked by
+  `verification/verify_daily_replay.py`. The check plays it twice, the second time with a
+  differently seeded `Math.random`, and requires exactly `expect.finalScore` at game over.
+  `npm run verify:replay` runs both goldens, and CI blocks on it (`smoke` job).
+- **Regenerate** after an intentional daily-gameplay change:
+
+  ```bash
+  npm run build
+  python3 verification/generate_daily_fixture.py   # optional YYYY-MM-DD argument
+  ```
+
+  A bot plays the day live while recording, the recording is replayed in a fresh page, and
+  the fixture is written only if the live and replayed scores match.
+
 ## Determinism
 
 Only **Tier-1** gameplay RNG is seeded from `seed`. Visual juice may diverge without affecting score. See [`DETERMINISM.md`](./DETERMINISM.md).
 
 ## Versioning
 
-Increment `version` for breaking schema changes. `parseReplayFile()` in [`src/modules/replayFormat.js`](../src/modules/replayFormat.js) rejects unknown versions.
+Increment `version` for schema changes. `parseReplayFile()` in [`src/modules/replayFormat.js`](../src/modules/replayFormat.js) accepts `SUPPORTED_REPLAY_VERSIONS` and rejects anything else.
+
+| Version | Change |
+|---------|--------|
+| 1 | Initial format. |
+| 2 | `config.dailyKey` and `config.challengeId` for `gameMode: "daily"`. v1 files have no daily runs and load unchanged. |

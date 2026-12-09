@@ -6,11 +6,12 @@
  * mid-run. Everything exported is deep-frozen.
  */
 
-/** @import { BossDefinition, CampaignArc, LevelDefinition, LevelRuntimeConfig, PowerUpDefinition } from '../types.js' */
+/** @import { BossDefinition, CampaignArc, ChallengeDefinition, LevelDefinition, LevelRuntimeConfig, PowerUpDefinition } from '../types.js' */
 
 import campaignData from '../../data/campaign.json' with { type: 'json' };
 import powerUpData from '../../data/powerups.json' with { type: 'json' };
 import bossData from '../../data/bosses.json' with { type: 'json' };
+import challengeData from '../../data/challenges.json' with { type: 'json' };
 import { assertValidContent } from './validateContent.js';
 
 /**
@@ -29,13 +30,17 @@ function deepFreeze(value) {
 /**
  * Build the indexed, frozen registry from raw content. Exposed for tests that want to
  * load fixture content; the game uses the default `CONTENT` instance.
- * @param {{ campaign: any, powerUps: any, bosses: any }} raw
+ * `challenges` is optional for fixture bundles; the registry then has an empty daily pool.
+ * @param {{ campaign: any, powerUps: any, bosses: any, challenges?: any }} raw
  */
 export function buildContentRegistry(raw) {
     assertValidContent(raw);
     const campaign = deepFreeze(structuredClone(raw.campaign));
     const powerUps = deepFreeze(structuredClone(raw.powerUps));
     const bosses = deepFreeze(structuredClone(raw.bosses));
+    const challenges = deepFreeze(structuredClone(raw.challenges ?? { salt: '', challenges: [] }));
+    /** @type {readonly ChallengeDefinition[]} */
+    const challengeList = challenges.challenges;
 
     /** @type {readonly CampaignArc[]} */
     const arcs = campaign.arcs;
@@ -69,6 +74,10 @@ export function buildContentRegistry(raw) {
         drops: powerUps.drops,
         bosses: bossList,
         bossesById: new Map(bossList.map(b => [b.id, b])),
+        /** @type {string} Mixed into every daily seed; changing it reshuffles all future dailies. */
+        challengeSalt: /** @type {string} */ (challenges.salt),
+        challenges: challengeList,
+        challengesById: new Map(challengeList.map(c => [c.id, c])),
     });
 }
 
@@ -78,4 +87,5 @@ export const CONTENT = buildContentRegistry({
     campaign: campaignData,
     powerUps: powerUpData,
     bosses: bossData,
+    challenges: challengeData,
 });

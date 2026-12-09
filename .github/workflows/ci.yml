@@ -76,6 +76,9 @@ jobs:
       - name: Run PWA offline test
         run: npm run verify:pwa
 
+      - name: Run golden replays (campaign + daily challenge)
+        run: npm run verify:replay
+
       - name: Upload failure artifacts
         if: failure()
         uses: actions/upload-artifact@v4

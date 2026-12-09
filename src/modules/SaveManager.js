@@ -3,7 +3,7 @@ import { normalizeSettings as normalizeAudio, DEFAULT_AUDIO_SETTINGS } from './a
 export const STORAGE_KEY = 'cave-crystals-save';
 export const LEGACY_AUDIO_KEY = 'cave-crystals-audio';
 
-/** @import { AudioSettingsData, GameSettings, GameStats, QualityMode, GameMode, RawGameSettings, RawSaveData, SaveData } from './types.js' */
+/** @import { AudioSettingsData, DailyRecord, GameSettings, GameStats, QualityMode, GameMode, RawGameSettings, RawSaveData, SaveData } from './types.js' */
 
 /** @type {GameSettings} */
 export const DEFAULT_SETTINGS = {
@@ -36,7 +36,12 @@ export const SAVE_VERSION = 2;
 /** Runtime mirror of `QualityMode` (types.js). Keep the two in sync. */
 const QUALITY_MODES = new Set(['auto', 'low', 'medium', 'high', 'dev']);
 /** Runtime mirror of `GameMode` (types.js). Keep the two in sync. */
-const GAME_MODES = new Set(['campaign', 'endless']);
+const GAME_MODES = new Set(['campaign', 'endless', 'daily']);
+
+/** Daily records older than the newest this-many days are pruned so the save can't grow forever. */
+export const MAX_DAILY_RECORDS = 60;
+
+const DAILY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * @param {unknown} value
@@ -97,6 +102,37 @@ export function normalizeStats(raw = {}) {
 }
 
 /**
+ * @param {Partial<DailyRecord>} [raw]
+ * @returns {DailyRecord}
+ */
+export function normalizeDailyRecord(raw = {}) {
+    return {
+        challengeId: typeof raw.challengeId === 'string' ? raw.challengeId : '',
+        bestScore: Math.max(0, Math.floor(Number(raw.bestScore) || 0)),
+        attempts: Math.max(0, Math.floor(Number(raw.attempts) || 0)),
+        cleared: Boolean(raw.cleared),
+    };
+}
+
+/**
+ * Keeps well-formed `YYYY-MM-DD` keys only, newest {@link MAX_DAILY_RECORDS} of them.
+ * @param {unknown} raw
+ * @returns {Record<string, DailyRecord>}
+ */
+export function normalizeDaily(raw) {
+    /** @type {Record<string, DailyRecord>} */
+    const out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    const entries = /** @type {Record<string, Partial<DailyRecord>>} */ (raw);
+    const keys = Object.keys(entries).filter(k => DAILY_KEY.test(k)).sort().slice(-MAX_DAILY_RECORDS);
+    for (const key of keys) {
+        const value = entries[key];
+        out[key] = normalizeDailyRecord(value && typeof value === 'object' ? value : {});
+    }
+    return out;
+}
+
+/**
  * @param {RawSaveData} [raw]
  * @returns {SaveData}
  */
@@ -105,6 +141,7 @@ export function normalizeSave(raw = {}) {
         version: SAVE_VERSION,
         settings: normalizeSettings(raw.settings),
         stats: normalizeStats(raw.stats),
+        daily: normalizeDaily(raw.daily),
     };
 }
 
@@ -255,6 +292,54 @@ export class SaveManager {
             this.data.stats.timePlayedMs += Math.max(0, result.playTimeMs);
             this.save();
         }
+    }
+
+    /**
+     * @param {string} dailyKey
+     * @returns {DailyRecord | null}
+     */
+    getDailyRecord(dailyKey) {
+        return this.data.daily[dailyKey] ?? null;
+    }
+
+    /**
+     * Count an attempt at a day's challenge. Daily records live apart from `stats`, so
+     * nothing here touches campaign progress or the all-modes high score.
+     * @param {string} dailyKey
+     * @param {string} challengeId
+     */
+    recordDailyStart(dailyKey, challengeId) {
+        const prev = this.data.daily[dailyKey];
+        // A different challenge under the same key means the pool changed; start fresh.
+        const base = prev && prev.challengeId === challengeId ? prev : normalizeDailyRecord({ challengeId });
+        this.data.daily = normalizeDaily({
+            ...this.data.daily,
+            [dailyKey]: { ...base, attempts: base.attempts + 1 },
+        });
+        this.save();
+    }
+
+    /**
+     * @param {string} dailyKey
+     * @param {string} challengeId
+     * @param {{ score: number, cleared: boolean }} result
+     * @returns {{ record: DailyRecord, newBest: boolean }}
+     */
+    recordDailyResult(dailyKey, challengeId, result) {
+        const prev = this.data.daily[dailyKey];
+        const base = prev && prev.challengeId === challengeId
+            ? prev
+            : normalizeDailyRecord({ challengeId, attempts: 1 });
+        const score = Math.max(0, Math.floor(result.score));
+        const newBest = score > base.bestScore;
+        const record = normalizeDailyRecord({
+            ...base,
+            bestScore: Math.max(base.bestScore, score),
+            cleared: base.cleared || result.cleared,
+        });
+        this.data.daily = normalizeDaily({ ...this.data.daily, [dailyKey]: record });
+        this.save();
+        return { record, newBest };
     }
 
     /**
