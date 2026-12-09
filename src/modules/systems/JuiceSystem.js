@@ -270,6 +270,42 @@ export class JuiceSystem {
         this.game.state.floatingTexts.push(new FloatingText(x, y, text, color, scale));
     }
 
+    /**
+     * Like createFloatingText, but a repeat of the same label near a still-fresh copy
+     * merges into it ("MISS x3") and re-pops instead of stacking another popup on top.
+     * Purely visual: no RNG draws, so replays are unaffected.
+     * @param {number} x
+     * @param {number} y
+     * @param {string} text
+     * @param {string} color
+     * @param {number} [scale]
+     * @param {number} [mergeRadius]
+     */
+    createMergingFloatingText(x, y, text, color, scale = 1.5, mergeRadius = 90) {
+        const texts = this.game.state.floatingTexts;
+        const r2 = mergeRadius * mergeRadius;
+        for (let i = texts.length - 1; i >= 0; i--) {
+            const ft = texts[i];
+            if (ft.baseText !== text || ft.life < 0.35) continue;
+            const dx = ft.x - x;
+            const dy = ft.y - y;
+            if (dx * dx + dy * dy > r2) continue;
+            ft.repeatCount += 1;
+            ft.text = `${text} x${ft.repeatCount}`;
+            ft.color = color;
+            ft.x = x;
+            ft.y = y;
+            ft.vy = -2;
+            ft.life = 1.0;
+            // Re-pop: knock the scale down and let the spring overshoot back up.
+            ft.scale = ft.targetScale * 0.6;
+            ft.scaleVel = 0;
+            ft.targetScale = Math.min(scale + 0.15 * (ft.repeatCount - 1), scale * 1.6);
+            return;
+        }
+        texts.push(new FloatingText(x, y, text, color, scale));
+    }
+
     /** @param {string} hexColor */
     triggerResonance(hexColor) {
         const { state, renderer, particlePool } = this.game;
