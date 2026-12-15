@@ -30,6 +30,8 @@ export const SoundManager = {
     _musicDuck: 1,
     _sessionActive: false,
     _lifecycleBound: false,
+    _gestureSeen: false,
+    _unlockArmed: false,
     /** @type {((audio: AudioSettingsData) => void) | null} */
     _persistHook: null,
 
@@ -42,34 +44,13 @@ export const SoundManager = {
     },
 
     /**
-     * Initialize the audio graph and restore persisted volume/mute preferences.
+     * Restore persisted volume/mute preferences and, once the page has had a user gesture,
+     * build the audio graph. Browsers refuse to start an AudioContext created before any
+     * gesture (and log "The AudioContext was not allowed to start"), so before the first
+     * gesture this only arms a one-shot listener that builds the graph on it.
      * @param {AudioSettingsData} [audioSettings]
      */
     init(audioSettings) {
-        // Without Web Audio the graph is never built and every sound method stays a silent no-op
-        // (they all guard on `ctx`), but the settings below are still restored.
-        const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
-        if (!this.ctx && AudioContextCtor) {
-            const ctx = new AudioContextCtor();
-            const masterGain = ctx.createGain();
-            const sfxGain = ctx.createGain();
-            const musicGain = ctx.createGain();
-            const uiGain = ctx.createGain();
-
-            sfxGain.connect(masterGain);
-            musicGain.connect(masterGain);
-            uiGain.connect(masterGain);
-            masterGain.connect(ctx.destination);
-
-            this.ctx = ctx;
-            this.masterGain = masterGain;
-            this.sfxGain = sfxGain;
-            this.musicGain = musicGain;
-            this.uiGain = uiGain;
-
-            this._bindLifecycle();
-        }
-
         if (audioSettings) {
             this.settings = normalizeSettings(audioSettings);
         } else {
@@ -77,8 +58,68 @@ export const SoundManager = {
             if (persisted) this.settings = persisted;
         }
 
+        if (this._hasUserActivation()) {
+            this._createContext();
+        } else {
+            this._armGestureUnlock();
+        }
+
         this.resume();
         this._applySettings();
+    },
+
+    /** @returns {boolean} The page has received a gesture that lets audio start. */
+    _hasUserActivation() {
+        if (this._gestureSeen) return true;
+        const activation = typeof navigator !== 'undefined' ? navigator.userActivation : undefined;
+        return Boolean(activation?.hasBeenActive);
+    },
+
+    _createContext() {
+        // Without Web Audio the graph is never built and every sound method stays a silent no-op
+        // (they all guard on `ctx`).
+        const AudioContextCtor = typeof window !== 'undefined'
+            ? (window.AudioContext || window.webkitAudioContext)
+            : undefined;
+        if (this.ctx || !AudioContextCtor) return;
+        const ctx = new AudioContextCtor();
+        const masterGain = ctx.createGain();
+        const sfxGain = ctx.createGain();
+        const musicGain = ctx.createGain();
+        const uiGain = ctx.createGain();
+
+        sfxGain.connect(masterGain);
+        musicGain.connect(masterGain);
+        uiGain.connect(masterGain);
+        masterGain.connect(ctx.destination);
+
+        this.ctx = ctx;
+        this.masterGain = masterGain;
+        this.sfxGain = sfxGain;
+        this.musicGain = musicGain;
+        this.uiGain = uiGain;
+
+        this._bindLifecycle();
+    },
+
+    /**
+     * Build the graph on the first activation-granting gesture (Chrome grants activation on
+     * keydown, mousedown, mouse pointerdown, pointerup and touchend; not on touchstart).
+     */
+    _armGestureUnlock() {
+        if (this._unlockArmed || typeof document === 'undefined') return;
+        this._unlockArmed = true;
+        const events = ['pointerdown', 'pointerup', 'mousedown', 'touchend', 'keydown', 'click'];
+        const unlock = () => {
+            const activation = typeof navigator !== 'undefined' ? navigator.userActivation : undefined;
+            if (activation && !activation.isActive && !activation.hasBeenActive) return;
+            this._gestureSeen = true;
+            for (const name of events) document.removeEventListener(name, unlock, true);
+            this._createContext();
+            this.resume()?.catch(() => { /* resumed on the next gesture by AudioLifecycle */ });
+            this._applySettings();
+        };
+        for (const name of events) document.addEventListener(name, unlock, true);
     },
 
     /**

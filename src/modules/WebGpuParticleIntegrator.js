@@ -8,6 +8,7 @@ import {
     TRAIL_BATCH_STRIDE,
 } from './WasmConstants.js';
 import { applyAmbientRotation, applyTrailDrawCache } from './particleBatchCodec.js';
+import { probeGpuRenderer } from './renderers/canvasContext.js';
 
 export const WEBGPU_MIN_PARTICLES = 96;
 const WORKGROUP_SIZE = 64;
@@ -195,11 +196,34 @@ export function decodeAmbientBatchF32(particles, count, view, rendererWidth, ren
  * @property {Float32Array | null} [ambientBuffer]
  */
 
+const NO_ADAPTER_KEY = 'cave-crystals-webgpu-no-adapter';
+const NO_ADAPTER_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** @returns {boolean} A null adapter was recorded within the last week. */
+function readNoAdapterMark() {
+    try {
+        const at = Number(globalThis.localStorage?.getItem(NO_ADAPTER_KEY));
+        return Number.isFinite(at) && at > 0 && Date.now() - at < NO_ADAPTER_TTL_MS;
+    } catch {
+        return false;
+    }
+}
+
+function writeNoAdapterMark() {
+    try {
+        globalThis.localStorage?.setItem(NO_ADAPTER_KEY, String(Date.now()));
+    } catch {
+        // Storage unavailable (private mode, quota): the probe just runs again next load.
+    }
+}
+
 export class WebGpuParticleIntegrator {
     constructor() {
         this.enabled = true;
         this.ready = false;
         this.supported = false;
+        /** Human-readable WebGPU state for the HUD badge ('ready', 'no adapter', 'no GPU', …). */
+        this.status = 'pending';
         this.frameId = 0;
         this.inFlight = 0;
         this.lastGpuMs = 0;
@@ -218,23 +242,48 @@ export class WebGpuParticleIntegrator {
         return !!(root && root.__PARTICLE_WEBGPU__ === false);
     }
 
+    /**
+     * Probe WebGPU quietly. A null adapter is an ordinary outcome (no GPU, blocklisted driver,
+     * headless browser), not an error, so nothing is logged and the status says why. Chrome
+     * itself prints "No available adapters." whenever `requestAdapter()` resolves null, which
+     * script can't suppress, so the request is skipped when it can't succeed (no GPU behind
+     * the browser) and a null result is remembered for a week.
+     * @returns {Promise<boolean>}
+     */
     async init() {
         if (this.isExplicitlyDisabled()) {
             this.enabled = false;
             this.ready = false;
+            this.status = 'disabled';
             return false;
         }
         const gpu = typeof navigator !== 'undefined' ? navigator.gpu : undefined;
         if (!gpu) {
             this.supported = false;
             this.ready = false;
+            this.status = 'unsupported';
             return false;
         }
+        if (probeGpuRenderer().software) {
+            this.supported = false;
+            this.ready = false;
+            this.status = 'no GPU';
+            return false;
+        }
+        if (readNoAdapterMark()) {
+            this.supported = false;
+            this.ready = false;
+            this.status = 'no adapter';
+            return false;
+        }
+        this.status = 'probing';
         try {
             const adapter = await gpu.requestAdapter();
             if (!adapter) {
                 this.supported = false;
                 this.ready = false;
+                this.status = 'no adapter';
+                writeNoAdapterMark();
                 return false;
             }
             const device = await adapter.requestDevice();
@@ -243,6 +292,7 @@ export class WebGpuParticleIntegrator {
                 this.supported = false;
                 this.ready = false;
                 this.enabled = false;
+                this.status = 'no compute';
                 return false;
             }
             this.device = device;
@@ -272,16 +322,19 @@ export class WebGpuParticleIntegrator {
             void device.lost.then(() => {
                 this.ready = false;
                 this.enabled = false;
+                this.status = 'device lost';
             });
             this.supported = true;
             this.ready = true;
             this.enabled = true;
+            this.status = 'ready';
             return true;
         } catch {
             this.supported = false;
             this.ready = false;
             this.enabled = false;
             this.device = null;
+            this.status = 'init failed';
             return false;
         }
     }

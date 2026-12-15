@@ -59,7 +59,7 @@ describe('merge gate', () => {
         assert.equal(scripts['verify:ci'], verifyCi);
         assert.equal(
             scripts['verify:postfx'],
-            'npm run verify:canvas-context && npm run verify:webgl-postfx && npm run verify:backend-recovery',
+            'npm run verify:canvas-context && npm run verify:webgl-postfx && npm run verify:backend-recovery && npm run verify:render-tiers',
         );
         assert.doesNotMatch(scripts['verify:ci'], /test:wasm/);
     });

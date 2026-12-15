@@ -27,6 +27,7 @@ import { ReplayPlayer } from './ReplayPlayer.js';
 import { parseReplayFile } from './replayFormat.js';
 import { getDailyChallenge, getDailyKey } from './ChallengeDefinitions.js';
 import { DailyChallengeUi } from './DailyChallengeUi.js';
+import { BackendBadge } from './BackendBadge.js';
 
 /** Keys that use a held on-activate power-up (from each definition's `activateKey`). */
 const ACTIVATE_KEYS = new Set(
@@ -173,8 +174,10 @@ export class Game {
             },
             adaptiveOverrides: {
                 particleStrideBoost: 0,
-                effectScale: 1.0
+                effectScale: 1.0,
+                resolutionStep: 0
             },
+            allowRenderFallback: false,
             laneMap: new Map(), // key: lane, value: { top: crystal, bottom: crystal }
             energyRings: [],
             envParticles: [],
@@ -194,6 +197,7 @@ export class Game {
         /** @type {boolean} True while the session is live play (not replay playback). */
         this._sessionIsLive = false;
         this.dailyUi = new DailyChallengeUi(this);
+        this.backendBadge = new BackendBadge(document.getElementById('backendBadge'));
 
         this._sessionBestCombo = 0;
         /** @type {number} */
@@ -348,7 +352,7 @@ export class Game {
         this.launcher.laneWidth = this.renderer.laneWidth;
         this.launcher.rendererHeight = this.renderer.height;
         this.launcher.y = this.renderer.height / 2;
-        this.tutorial.updateLayout();
+        this.tutorial.onResize();
     }
 
     startGame() {

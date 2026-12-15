@@ -77,28 +77,67 @@ const CAVE_SEED_BASE = 12345;
 const CAVE_SEED_WIDTH_FACTOR = 7;
 const CAVE_SEED_HEIGHT_FACTOR = 13;
 const CAVE_VEIN_COLORS = ['#FF4488', '#44FF88', '#4488FF', '#AA44FF', '#FFAA44'];
-/** @type {import('./types.js').RenderQualityProfileMap} */
+/**
+ * Render tiers, cheapest last. `shadowScale` multiplies every Canvas2D `shadowBlur` (Gaussian
+ * shadows are the single most expensive op on a software rasteriser), `lightRadiusScale`
+ * shrinks the additive light pass, and `renderScale` is the display canvas's backing-store
+ * resolution relative to CSS pixels (gameplay coordinates never change; see
+ * RendererHost#setRenderScale). `minimal` exists for machines with no GPU acceleration.
+ * @type {import('./types.js').RenderQualityProfileMap}
+ */
 const RENDER_QUALITY_PROFILES = {
     high: {
         maxDust: 140, maxParticles: 1400, particleStride: 1, gridBase: 50,
         crystalDetail: 'high', postFX: true, lightShafts: true, shaftDust: true, fog: true, allowGridDistortion: true,
         bloom: true, bloomStrength: 0.85, grainAmount: 1.0, grainHighQuality: true, colorGrade: true, scanlineBase: 0.08,
         caveDetail: 'high', maxEnvParticles: 80,
+        shadowScale: 1, lightRadiusScale: 1, renderScale: 1,
         webgpuMaxDust: 220, webgpuMaxParticles: 2200, webgpuMaxEnvParticles: 120
     },
     medium: {
         maxDust: 95, maxParticles: 800, particleStride: 1, gridBase: 65,
         crystalDetail: 'medium', postFX: true, lightShafts: true, shaftDust: false, fog: true, allowGridDistortion: false,
         bloom: false, bloomStrength: 0.0, grainAmount: 0.65, grainHighQuality: false, colorGrade: true, scanlineBase: 0.04,
-        caveDetail: 'medium', maxEnvParticles: 45
+        caveDetail: 'medium', maxEnvParticles: 45,
+        shadowScale: 1, lightRadiusScale: 1, renderScale: 1
     },
     low: {
         maxDust: 55, maxParticles: 420, particleStride: 2, gridBase: 90,
         crystalDetail: 'low', postFX: false, lightShafts: false, shaftDust: false, fog: true, allowGridDistortion: false,
         bloom: false, bloomStrength: 0.0, grainAmount: 0.0, grainHighQuality: false, colorGrade: false, scanlineBase: 0.0,
-        caveDetail: 'low', maxEnvParticles: 20
+        caveDetail: 'low', maxEnvParticles: 20,
+        shadowScale: 0.5, lightRadiusScale: 0.85, renderScale: 1,
+        maxSporeLights: 8, maxSporeLightRadius: 600
+    },
+    minimal: {
+        maxDust: 16, maxParticles: 160, particleStride: 2, gridBase: 120,
+        crystalDetail: 'low', postFX: false, lightShafts: false, shaftDust: false, fog: false, allowGridDistortion: false,
+        bloom: false, bloomStrength: 0.0, grainAmount: 0.0, grainHighQuality: false, colorGrade: false, scanlineBase: 0.0,
+        caveDetail: 'low', maxEnvParticles: 6,
+        shadowScale: 0, lightRadiusScale: 0.6, renderScale: 0.75,
+        maxSporeLights: 4, maxSporeLightRadius: 360
     }
 };
+
+/** Cheapest-last ordering of RenderQualityLevel, for stepping the auto tier up and down. */
+const RENDER_QUALITY_LADDER = /** @type {const} */ (['high', 'medium', 'low', 'minimal']);
+
+/** Lowest backing-store resolution the auto tier may step `minimal` down to. */
+const MIN_RENDER_SCALE = 0.5;
+/** How far each auto resolution step lowers `renderScale` inside the `minimal` tier. */
+const RENDER_SCALE_STEP = 0.125;
+
+/**
+ * Effective display resolution scale: the profile's own scale lowered by any auto steps.
+ * @param {{ renderScale?: number }} profile
+ * @param {number} [resolutionStep]
+ * @returns {number}
+ */
+function resolveRenderScale(profile, resolutionStep = 0) {
+    const base = profile.renderScale ?? 1;
+    if (base >= 1 && !resolutionStep) return 1;
+    return Math.max(MIN_RENDER_SCALE, Math.min(base, base - resolutionStep * RENDER_SCALE_STEP));
+}
 
 export {
     COLORS,
@@ -116,5 +155,9 @@ export {
     CAVE_SEED_WIDTH_FACTOR,
     CAVE_SEED_HEIGHT_FACTOR,
     CAVE_VEIN_COLORS,
-    RENDER_QUALITY_PROFILES
+    RENDER_QUALITY_PROFILES,
+    RENDER_QUALITY_LADDER,
+    MIN_RENDER_SCALE,
+    RENDER_SCALE_STEP,
+    resolveRenderScale
 };

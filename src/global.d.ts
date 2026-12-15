@@ -54,6 +54,8 @@ interface Window {
     __WASM_VERBOSE__?: boolean;
     __FORCE_WEBGL_POSTFX__?: boolean;
     __FORCE_CANVAS_POSTFX__?: boolean;
+    /** Opt in to a labelled Canvas2D fallback when a wanted WebGL2 backend is unavailable. */
+    __ALLOW_RENDER_FALLBACK__?: boolean;
     /** Test hook: play this `YYYY-MM-DD` daily challenge instead of today's (UTC). */
     __DAILY_KEY__?: string;
     __toggleDevPerf__?: (force?: boolean) => boolean;

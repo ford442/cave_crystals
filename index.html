@@ -45,12 +45,16 @@
                             <label for="qualitySelectStart">Graphics:</label>
                             <select id="qualitySelectStart" data-setting="graphics">
                                 <option value="auto" selected>Auto</option>
+                                <option value="minimal">Minimal (no GPU)</option>
                                 <option value="low">Low</option>
                                 <option value="medium">Medium</option>
                                 <option value="high">High</option>
                                 <option value="dev">Dev (perf HUD)</option>
                             </select>
                         </div>
+                        <label class="audio-toggle" title="High quality renders through WebGL2. When WebGL2 is missing or its context is lost, draw with Canvas2D instead of stopping (shown as FALLBACK in the HUD).">
+                            <input type="checkbox" data-setting="allowRenderFallback"> Allow Canvas2D fallback
+                        </label>
                     </div>
                     <div class="settings-section">
                         <div class="settings-heading">Accessibility</div>
@@ -129,12 +133,16 @@
                             <label for="qualitySelectPause">Graphics:</label>
                             <select id="qualitySelectPause" data-setting="graphics">
                                 <option value="auto" selected>Auto</option>
+                                <option value="minimal">Minimal (no GPU)</option>
                                 <option value="low">Low</option>
                                 <option value="medium">Medium</option>
                                 <option value="high">High</option>
                                 <option value="dev">Dev (perf HUD)</option>
                             </select>
                         </div>
+                        <label class="audio-toggle" title="High quality renders through WebGL2. When WebGL2 is missing or its context is lost, draw with Canvas2D instead of stopping (shown as FALLBACK in the HUD).">
+                            <input type="checkbox" data-setting="allowRenderFallback"> Allow Canvas2D fallback
+                        </label>
                     </div>
                     <div class="settings-section">
                         <div class="settings-heading">Accessibility</div>
@@ -224,6 +232,7 @@
             </div>
 
             <div id="fpsCounter">-- FPS</div>
+            <div id="backendBadge" role="status" aria-live="polite"></div>
         </div>
 
         <div id="achievementToast" class="hidden" role="status" aria-live="polite"></div>

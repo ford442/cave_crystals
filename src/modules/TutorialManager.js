@@ -4,6 +4,19 @@
 
 const HINTS_DURATION_MS = 60_000;
 
+/** HUD elements the tutorial card must not cover (NEXT moves bottom-centre on narrow screens). */
+const HUD_OBSTACLE_IDS = ['nextSporeContainer', 'powerUpPanel', 'scoreBoard', 'levelHud'];
+
+/**
+ * Viewport-space rectangle for one tutorial focus ring.
+ * @typedef {Object} RingSpec
+ * @property {'lane' | 'crystal' | 'hud'} variant
+ * @property {number} left
+ * @property {number} top
+ * @property {number} width
+ * @property {number} height
+ */
+
 /** @type {Record<TutorialCopyKey, string>} */
 const STEP_COPY = {
     aim: 'Move your cursor (or tap a lane) to aim the launcher.',
@@ -42,6 +55,13 @@ export class TutorialManager {
         this.layer = document.getElementById('tutorialLayer');
         this.spotlights = document.getElementById('tutorialSpotlights');
         this.textEl = document.getElementById('tutorialText');
+        this.card = document.getElementById('tutorialCard');
+        /** Rounded geometry of the rings currently in the DOM; see updateLayout. */
+        this._ringSignature = '';
+        /** Last applied card `top` (px), or NaN before the first placement. */
+        this._cardTop = NaN;
+        /** Measured card height; 0 means "measure again" (text or viewport changed). */
+        this._cardHeight = 0;
         this.skipBtn = /** @type {HTMLButtonElement | null} */ (document.getElementById('tutorialSkipBtn'));
         this.dismissCheckbox = /** @type {HTMLInputElement | null} */ (
             document.getElementById('tutorialDismissForever')
@@ -145,6 +165,13 @@ export class TutorialManager {
         this.updateLayout();
     }
 
+    /** Viewport changed: the card may rewrap, so measure it again. */
+    onResize() {
+        this._cardHeight = 0;
+        this._cardTop = NaN;
+        this.updateLayout();
+    }
+
     updateLayout() {
         if (!this.isActive() || !this.spotlights || !this.layer) return;
 
@@ -154,9 +181,9 @@ export class TutorialManager {
         const height = game.renderer.height;
         const lane = game.launcher.targetLane;
 
-        this.spotlights.innerHTML = '';
         this._applyMotionClass();
 
+        /** @type {RingSpec[]} */
         const rings = [];
 
         if (this.step === 'aim' || this.step === 'match' || this.step === 'mismatch') {
@@ -164,19 +191,16 @@ export class TutorialManager {
         }
 
         if (this.step === 'match') {
-            const matchRects = this._matchingCrystalRects(canvasRect, lane, laneWidth, height);
-            rings.push(...matchRects);
+            rings.push(...this._matchingCrystalRects(canvasRect, lane, laneWidth, height));
         }
 
         if (this.step === 'mismatch') {
-            const growthRects = this._laneCrystalRects(canvasRect, lane, laneWidth, height);
-            rings.push(...growthRects);
+            rings.push(...this._laneCrystalRects(canvasRect, lane, laneWidth, height));
         }
 
         if (this.step === 'hints') {
             if (this._criticalHintShown) {
-                const criticalRects = this._criticalCrystalRects(canvasRect, laneWidth, height);
-                rings.push(...criticalRects);
+                rings.push(...this._criticalCrystalRects(canvasRect, laneWidth, height));
             }
             if (this._comboHintShown) {
                 const scoreBoard = document.getElementById('scoreBoard');
@@ -186,8 +210,78 @@ export class TutorialManager {
             }
         }
 
-        for (const ring of rings) {
-            this.spotlights.appendChild(ring);
+        // This runs every frame; rebuilding the rings each time restarted their pulse
+        // animation and forced style/layout work every frame. Only touch the DOM when the
+        // (rounded) geometry actually changes.
+        const signature = rings
+            .map((r) => `${r.variant}:${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${Math.round(r.height)}`)
+            .join('|');
+        if (signature !== this._ringSignature) {
+            this._ringSignature = signature;
+            this.spotlights.replaceChildren(...rings.map((r) => this._ringElement(r)));
+        }
+
+        this._placeCard(canvasRect, height);
+    }
+
+    /**
+     * Keep the card out of the playfield's busy areas: the bottom crystal row (it used to sit
+     * on top of it), the launcher row, and HUD pieces such as the NEXT preview (bottom-centre
+     * on narrow screens). Prefers the gap between the launcher and the tallest bottom crystal,
+     * then the gap between the tallest top crystal / top HUD and the launcher.
+     * @param {DOMRect} canvasRect
+     * @param {number} canvasHeight
+     */
+    _placeCard(canvasRect, canvasHeight) {
+        const card = this.card;
+        if (!card) return;
+        const margin = 12;
+        const launcherClearance = 44;
+
+        let topCrystal = 0;
+        let bottomCrystal = 0;
+        for (const crystal of this.game.state.crystals) {
+            const h = crystal.height * (crystal.scaleY || 1);
+            if (crystal.type === 'top') topCrystal = Math.max(topCrystal, h);
+            else bottomCrystal = Math.max(bottomCrystal, h);
+        }
+        const launcherY = canvasRect.top + this.game.launcher.y;
+        let topLimit = canvasRect.top + topCrystal + margin;
+        let bottomLimit = canvasRect.top + canvasHeight - bottomCrystal - margin;
+
+        for (const id of HUD_OBSTACLE_IDS) {
+            const el = document.getElementById(id);
+            if (!el) continue;
+            const rect = el.getBoundingClientRect();
+            if (rect.height <= 0 || rect.width <= 0) continue;
+            if (rect.top + rect.height / 2 < launcherY) topLimit = Math.max(topLimit, rect.bottom + margin);
+            else bottomLimit = Math.min(bottomLimit, rect.top - margin);
+        }
+
+        if (this._cardHeight === 0) this._cardHeight = card.offsetHeight;
+        const cardHeight = this._cardHeight;
+        const lower = { start: launcherY + launcherClearance, end: bottomLimit };
+        const upper = { start: topLimit, end: launcherY - launcherClearance };
+        const fits = (/** @type {{ start: number, end: number }} */ gap) => gap.end - gap.start >= cardHeight;
+        let gap;
+        if (fits(lower)) gap = lower;
+        else if (fits(upper)) gap = upper;
+        else gap = (lower.end - lower.start) >= (upper.end - upper.start) ? lower : upper;
+
+        // Centre in the chosen gap; when nothing fits, hug the gap's launcher-side edge so
+        // the crystals (the thing being taught) stay visible rather than the launcher row.
+        const room = gap.end - gap.start;
+        let top = room >= cardHeight
+            ? gap.start + (room - cardHeight) / 2
+            : (gap === lower ? gap.start : gap.end - cardHeight);
+        const viewportBottom = (typeof window !== 'undefined' ? window.innerHeight : canvasHeight) - margin;
+        top = Math.max(margin, Math.min(top, viewportBottom - cardHeight));
+        // Crystals grow continuously; snap so the card doesn't creep a pixel at a time.
+        const snapped = Math.round(top / 8) * 8;
+        if (snapped !== this._cardTop) {
+            this._cardTop = snapped;
+            card.style.top = `${snapped}px`;
+            card.style.bottom = 'auto';
         }
     }
 
@@ -206,7 +300,9 @@ export class TutorialManager {
 
     _hideLayer() {
         if (this.layer) this.layer.classList.add('hidden');
-        if (this.spotlights) this.spotlights.innerHTML = '';
+        if (this.spotlights) this.spotlights.replaceChildren();
+        this._ringSignature = '';
+        this._cardTop = NaN;
     }
 
     /** @param {TutorialStep} step */
@@ -219,6 +315,7 @@ export class TutorialManager {
 
     _setStepText() {
         if (!this.textEl) return;
+        this._cardHeight = 0;
 
         if (this.step === 'hints' && this._contextHint) {
             this.textEl.textContent = this._contextHint;
@@ -266,13 +363,13 @@ export class TutorialManager {
      * @param {number} height
      */
     _laneRect(canvasRect, lane, laneWidth, height) {
-        const el = document.createElement('div');
-        el.className = 'tutorial-focus-ring';
-        el.style.left = `${canvasRect.left + lane * laneWidth}px`;
-        el.style.top = `${canvasRect.top}px`;
-        el.style.width = `${laneWidth}px`;
-        el.style.height = `${height}px`;
-        return el;
+        return /** @type {RingSpec} */ ({
+            variant: 'lane',
+            left: canvasRect.left + lane * laneWidth,
+            top: canvasRect.top,
+            width: laneWidth,
+            height,
+        });
     }
 
     /**
@@ -280,7 +377,7 @@ export class TutorialManager {
      * @param {number} lane
      * @param {number} laneWidth
      * @param {number} height
-     * @returns {HTMLElement[]}
+     * @returns {RingSpec[]}
      */
     _laneCrystalRects(canvasRect, lane, laneWidth, height) {
         const laneCrystals = this.game.state.laneMap.get(lane);
@@ -301,7 +398,7 @@ export class TutorialManager {
      * @param {number} lane
      * @param {number} laneWidth
      * @param {number} height
-     * @returns {HTMLElement[]}
+     * @returns {RingSpec[]}
      */
     _matchingCrystalRects(canvasRect, lane, laneWidth, height) {
         const colorIdx = this.game.state.nextSporeColorIdx;
@@ -321,7 +418,7 @@ export class TutorialManager {
      * @param {DOMRect} canvasRect
      * @param {number} laneWidth
      * @param {number} height
-     * @returns {HTMLElement[]}
+     * @returns {RingSpec[]}
      */
     _criticalCrystalRects(canvasRect, laneWidth, height) {
         const rects = [];
@@ -343,31 +440,43 @@ export class TutorialManager {
     _crystalRect(canvasRect, lane, laneWidth, crystalHeight, type, canvasHeight) {
         const padding = 8;
         const bandHeight = Math.max(crystalHeight + padding * 2, 40);
-        const el = document.createElement('div');
-        el.className = 'tutorial-focus-ring tutorial-focus-ring--crystal';
-        el.style.left = `${canvasRect.left + lane * laneWidth + padding}px`;
-        el.style.width = `${laneWidth - padding * 2}px`;
-        if (type === 'top') {
-            el.style.top = `${canvasRect.top}px`;
-            el.style.height = `${bandHeight}px`;
-        } else {
-            el.style.top = `${canvasRect.top + canvasHeight - bandHeight}px`;
-            el.style.height = `${bandHeight}px`;
-        }
-        return el;
+        return /** @type {RingSpec} */ ({
+            variant: 'crystal',
+            left: canvasRect.left + lane * laneWidth + padding,
+            width: laneWidth - padding * 2,
+            top: type === 'top' ? canvasRect.top : canvasRect.top + canvasHeight - bandHeight,
+            height: bandHeight,
+        });
     }
 
     /**
      * @param {HTMLElement} element
+     * @returns {RingSpec}
      */
     _elementRect(element) {
         const rect = element.getBoundingClientRect();
+        return {
+            variant: 'hud',
+            left: rect.left - 6,
+            top: rect.top - 6,
+            width: rect.width + 12,
+            height: rect.height + 12,
+        };
+    }
+
+    /**
+     * @param {RingSpec} spec
+     * @returns {HTMLElement}
+     */
+    _ringElement(spec) {
         const el = document.createElement('div');
-        el.className = 'tutorial-focus-ring tutorial-focus-ring--hud';
-        el.style.left = `${rect.left - 6}px`;
-        el.style.top = `${rect.top - 6}px`;
-        el.style.width = `${rect.width + 12}px`;
-        el.style.height = `${rect.height + 12}px`;
+        el.className = spec.variant === 'lane'
+            ? 'tutorial-focus-ring'
+            : `tutorial-focus-ring tutorial-focus-ring--${spec.variant}`;
+        el.style.left = `${spec.left}px`;
+        el.style.top = `${spec.top}px`;
+        el.style.width = `${spec.width}px`;
+        el.style.height = `${spec.height}px`;
         return el;
     }
 }

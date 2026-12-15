@@ -1,7 +1,10 @@
 """
 Verify centralized render-backend policy: WebGL2 actually engages at high quality, adaptive
 quality changes swap the display canvas cleanly, and a forced WebGL2 context loss/restore
-cycle falls back to Canvas2D and recovers automatically. Assertions only, no screenshots.
+cycle recovers automatically. Policy: no silent fallback. While the context is lost the frame
+is *blocked* (nothing drawn, HUD banner) unless a Canvas2D fallback was opted into
+(``__ALLOW_RENDER_FALLBACK__`` / the "Allow Canvas2D fallback" setting), in which case
+Canvas2D stands in and the HUD labels it FALLBACK. Assertions only, no screenshots.
 
 The loss/restore/quality-switch sequence below runs inside a *single* page.evaluate() call.
 That's deliberate, not just tidy: driving it as separate Playwright round-trips (evaluate,
@@ -44,6 +47,8 @@ async () => {
             diagnostics: window.game.renderer.getBackendDiagnostics(),
             canvasId: canvas.id,
             canvasIsRendererCanvas: canvas === window.game.canvas,
+            badgeLevel: document.getElementById('backendBadge').dataset.level,
+            badgeText: document.getElementById('backendBadge').textContent,
         };
     };
 
@@ -56,6 +61,11 @@ async () => {
     ext.loseContext();
     await wait(300);
     const afterLoss = snapshot();
+
+    window.__ALLOW_RENDER_FALLBACK__ = true;
+    await wait(300);
+    const afterLossOptIn = snapshot();
+    window.__ALLOW_RENDER_FALLBACK__ = false;
 
     ext.restoreContext();
     await wait(300);
@@ -71,7 +81,7 @@ async () => {
     await wait(300);
     const afterHighAgain = snapshot();
 
-    return { lossSupported: true, afterLoss, afterRestore, afterMedium, afterHighAgain };
+    return { lossSupported: true, afterLoss, afterLossOptIn, afterRestore, afterMedium, afterHighAgain };
 }
 """
 
@@ -129,14 +139,26 @@ def run():
             after_loss = result["afterLoss"]
             print(f"Post-loss diagnostics: {after_loss['diagnostics']}")
             assert after_loss["diagnostics"]["webgl2ContextLost"], "loss should be reflected in diagnostics"
-            assert after_loss["backend"] == "canvas2d", "frame backend should fall back while GL is lost"
+            assert after_loss["backend"] == "none", (
+                f"without opt-in a lost context must block the frame, not fall back silently; got {after_loss['backend']}"
+            )
+            assert after_loss["diagnostics"]["decision"]["blocked"]
+            assert after_loss["badgeLevel"] == "blocked", f"HUD must say why: {after_loss['badgeText']!r}"
             assert after_loss["canvasId"] == "gameCanvas", "a transient loss must not swap the canvas"
+
+            opt_in = result["afterLossOptIn"]
+            assert opt_in["backend"] == "canvas2d", "opted-in fallback should draw with Canvas2D while GL is lost"
+            assert opt_in["diagnostics"]["decision"]["fallback"]
+            assert opt_in["badgeLevel"] == "fallback" and "FALLBACK" in opt_in["badgeText"], (
+                f"fallback must be labelled loudly: {opt_in['badgeText']!r}"
+            )
+            assert opt_in["canvasId"] == "gameCanvas", "a transient loss must not swap the canvas"
 
             after_restore = result["afterRestore"]
             print(f"Post-restore diagnostics: {after_restore['diagnostics']}")
             assert not after_restore["diagnostics"]["webgl2ContextLost"], "restore should clear the lost flag"
             assert after_restore["backend"] == "webgl2", "backend should resume WebGL2 after restore"
-            print("[pass] WebGL2 context loss falls back and restore recovers automatically")
+            print("[pass] WebGL2 context loss blocks without opt-in, falls back (labelled) with it, and restore recovers")
 
             after_medium = result["afterMedium"]
             print(f"Medium-quality diagnostics: {after_medium['diagnostics']}")

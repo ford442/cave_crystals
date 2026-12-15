@@ -61,6 +61,56 @@ export function createCanvas2DContext(canvas, options, { retryWithoutDesync = fa
 }
 
 /**
+ * @typedef {Object} BackingScale
+ * @property {number} sx Backing-store pixels per CSS pixel, horizontally.
+ * @property {number} sy Backing-store pixels per CSS pixel, vertically.
+ */
+
+/**
+ * Lets a canvas's backing store run below CSS resolution (fewer pixels to rasterise on a
+ * software renderer) while every renderer keeps drawing in CSS-pixel gameplay coordinates.
+ *
+ * The renderers reset the transform with absolute `setTransform(1, 0, 0, 1, …)` calls all
+ * over the place, so a one-off `ctx.scale()` at the start of the frame would be lost. Instead
+ * this wraps the context's own `setTransform`/`resetTransform` to pre-multiply by the current
+ * scale. Relative calls (`translate`, `scale`, `rotate`) and `save`/`restore` already compose
+ * with it. Install once per context; `getScale` is read on every call, so changing the scale
+ * needs no reinstall.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {() => BackingScale} getScale
+ */
+export function installBackingStoreScale(ctx, getScale) {
+    const nativeSetTransform = ctx.setTransform.bind(ctx);
+    /**
+     * @param {number | DOMMatrix2DInit} [a]
+     * @param {number} [b]
+     * @param {number} [c]
+     * @param {number} [d]
+     * @param {number} [e]
+     * @param {number} [f]
+     */
+    const scaledSetTransform = (a, b, c, d, e, f) => {
+        const { sx, sy } = getScale();
+        if (typeof a !== 'number') {
+            const m = DOMMatrix.fromMatrix(a);
+            nativeSetTransform(m.a * sx, m.b * sy, m.c * sx, m.d * sy, m.e * sx, m.f * sy);
+            return;
+        }
+        if (sx === 1 && sy === 1) {
+            nativeSetTransform(a, b ?? 0, c ?? 0, d ?? 1, e ?? 0, f ?? 0);
+            return;
+        }
+        nativeSetTransform(a * sx, (b ?? 0) * sy, (c ?? 0) * sx, (d ?? 1) * sy, (e ?? 0) * sx, (f ?? 0) * sy);
+    };
+    ctx.setTransform = /** @type {CanvasRenderingContext2D['setTransform']} */ (scaledSetTransform);
+    ctx.resetTransform = () => {
+        const { sx, sy } = getScale();
+        nativeSetTransform(sx, 0, 0, sy, 0, 0);
+    };
+}
+
+/**
  * WebGL2 display canvas: opaque framebuffer matching MAIN_CANVAS_CONTEXT, no depth buffer
  * (post-FX is a 2D fullscreen-quad pipeline) and no implicit alpha blend against the page.
  */
@@ -148,12 +198,32 @@ export function attachWebGLContextLossHandling(canvas, { onLost, onRestored } = 
     };
 }
 
+/** @typedef {'webgl2-unsupported' | 'webgl2-context-lost'} WebGL2UnavailableReason */
+
+/**
+ * What draws the display this frame, and why.
+ * @typedef {Object} DisplayDecision
+ * @property {DisplayBackendId | 'none'} backend `'none'` = blocked: nothing is drawn.
+ * @property {boolean} wantsWebGL2 The quality tier (or a force flag) asked for WebGL2.
+ * @property {WebGL2UnavailableReason | null} unavailableReason Why WebGL2 couldn't be used, if wanted.
+ * @property {boolean} fallback Canvas2D is standing in for a wanted WebGL2 (only ever with opt-in).
+ * @property {boolean} blocked WebGL2 was wanted, is unavailable, and no fallback was opted into.
+ * @property {boolean} forced A `__FORCE_*_POSTFX__` debug override decided the backend.
+ */
+
 /**
  * Pure backend-selection policy for the current frame: no DOM access, no side effects.
- * `webgl2Supported` reflects whether the display canvas can (still) bind WebGL2 at all;
- * `webgl2ContextLost` reflects a live-but-currently-unusable GPU context (mid context-loss,
- * waiting on `webglcontextrestored`) — during that window the canvas stays WebGL2-bound (so
- * a native restore can still happen) but frames fall back to Canvas2D content.
+ *
+ * Owner policy: **no silent fallback.** Canvas2D is the native backend of the tiers that
+ * don't want WebGL2 (medium and below), and `__FORCE_CANVAS_POSTFX__` is an explicit choice;
+ * neither is a fallback. But when WebGL2 *is* wanted and can't be had — unsupported, failed to
+ * initialise, or the context is lost (`webglcontextlost`, waiting on restore) — Canvas2D only
+ * stands in when `allowFallback` was opted into (the "Allow Canvas2D fallback" setting or
+ * `window.__ALLOW_RENDER_FALLBACK__`), and the HUD labels it FALLBACK. Without the opt-in the
+ * frame is blocked (`backend: 'none'`) and the HUD says why and how to fix it.
+ *
+ * During a context loss the canvas stays WebGL2-bound either way, so a native restore can
+ * still happen; only what draws the frame changes.
  *
  * @param {{
  *   webgl2Supported: boolean,
@@ -161,8 +231,9 @@ export function attachWebGLContextLossHandling(canvas, { onLost, onRestored } = 
  *   wantsWebGL: boolean,
  *   forceCanvas2D: boolean,
  *   forceWebGL2: boolean,
+ *   allowFallback?: boolean,
  * }} input
- * @returns {DisplayBackendId}
+ * @returns {DisplayDecision}
  */
 export function resolveDisplayBackend({
     webgl2Supported,
@@ -170,40 +241,183 @@ export function resolveDisplayBackend({
     wantsWebGL,
     forceCanvas2D,
     forceWebGL2,
+    allowFallback = false,
 }) {
-    const canUseWebGL = webgl2Supported && !webgl2ContextLost;
-    if (forceCanvas2D) return 'canvas2d';
-    if (forceWebGL2) return canUseWebGL ? 'webgl2' : 'canvas2d';
-    if (!wantsWebGL) return 'canvas2d';
-    return canUseWebGL ? 'webgl2' : 'canvas2d';
+    if (forceCanvas2D) {
+        return { backend: 'canvas2d', wantsWebGL2: false, unavailableReason: null, fallback: false, blocked: false, forced: true };
+    }
+    const wantsWebGL2 = forceWebGL2 || wantsWebGL;
+    if (!wantsWebGL2) {
+        return { backend: 'canvas2d', wantsWebGL2: false, unavailableReason: null, fallback: false, blocked: false, forced: false };
+    }
+    /** @type {WebGL2UnavailableReason | null} */
+    const unavailableReason = !webgl2Supported
+        ? 'webgl2-unsupported'
+        : webgl2ContextLost ? 'webgl2-context-lost' : null;
+    if (!unavailableReason) {
+        return { backend: 'webgl2', wantsWebGL2, unavailableReason: null, fallback: false, blocked: false, forced: forceWebGL2 };
+    }
+    return {
+        backend: allowFallback ? 'canvas2d' : 'none',
+        wantsWebGL2,
+        unavailableReason,
+        fallback: allowFallback,
+        blocked: !allowFallback,
+        forced: forceWebGL2,
+    };
+}
+
+/**
+ * @typedef {Object} GpuRendererInfo
+ * @property {string | null} renderer Unmasked WebGL renderer string, when the browser exposes one.
+ * @property {boolean} software No GPU acceleration: no WebGL context at all, or a software rasteriser
+ *   (SwiftShader, llvmpipe, Microsoft Basic Render, …). Canvas2D is then CPU-rasterised too.
+ */
+
+const SOFTWARE_RENDERER_PATTERN = /swiftshader|llvmpipe|lavapipe|softpipe|software|basic render/i;
+
+/** @type {GpuRendererInfo | null} */
+let gpuRendererInfo = null;
+
+/**
+ * One-time (cached) probe of the GPU behind this browser, for the HUD label and for skipping
+ * work that can't succeed without a GPU (e.g. a WebGPU adapter request). Uses a detached
+ * canvas, so it never touches the display canvas's context-type lock.
+ * @returns {GpuRendererInfo}
+ */
+export function probeGpuRenderer() {
+    if (gpuRendererInfo) return gpuRendererInfo;
+    /** @type {string | null} */
+    let renderer = null;
+    let hasContext = false;
+    try {
+        const probe = document.createElement('canvas');
+        const gl = /** @type {WebGLRenderingContext | null} */ (
+            probe.getContext('webgl2', WEBGL2_PROBE_CONTEXT) || probe.getContext('webgl', WEBGL2_PROBE_CONTEXT)
+        );
+        if (gl) {
+            hasContext = true;
+            const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
+            const value = gl.getParameter(debugInfo ? debugInfo.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+            renderer = typeof value === 'string' ? value : null;
+            gl.getExtension('WEBGL_lose_context')?.loseContext();
+        }
+    } catch {
+        hasContext = false;
+    }
+    gpuRendererInfo = {
+        renderer,
+        software: !hasContext || (renderer !== null && SOFTWARE_RENDERER_PATTERN.test(renderer)),
+    };
+    return gpuRendererInfo;
+}
+
+/** Test hook: forget the cached probe. */
+export function resetGpuRendererProbe() {
+    gpuRendererInfo = null;
 }
 
 /**
  * @typedef {Object} BackendDiagnostics
- * @property {DisplayBackendId} display Backend actually driving the display canvas right now.
+ * @property {DisplayBackendId | 'none'} display What is drawing the display right now (`'none'` = blocked).
  * @property {boolean} webgl2Supported
  * @property {boolean} webgl2ContextLost
  * @property {boolean} webgpuSupported
  * @property {boolean | undefined} desynchronizedActive
+ * @property {DisplayDecision} decision
+ * @property {boolean} software
+ * @property {string | null} gpuRenderer
+ * @property {number} renderScale
  */
 
 /**
- * Builds the effective-capability snapshot shared by the dev perf overlay and verification
- * scripts. Pure given its inputs; only `webgpuSupported` re-reads live browser state.
+ * Builds the effective-capability snapshot shared by the HUD badge, the dev perf overlay and
+ * verification scripts. Pure given its inputs; only `webgpuSupported` re-reads live browser state.
  * @param {{
- *   display: DisplayBackendId,
+ *   display: DisplayBackendId | 'none',
  *   webgl2Supported: boolean,
  *   webgl2ContextLost: boolean,
  *   desynchronizedActive?: boolean,
+ *   decision?: DisplayDecision,
+ *   gpu?: GpuRendererInfo,
+ *   renderScale?: number,
  * }} input
  * @returns {BackendDiagnostics}
  */
-export function buildBackendDiagnostics({ display, webgl2Supported, webgl2ContextLost, desynchronizedActive }) {
+export function buildBackendDiagnostics({
+    display,
+    webgl2Supported,
+    webgl2ContextLost,
+    desynchronizedActive,
+    decision,
+    gpu,
+    renderScale = 1,
+}) {
     return {
         display,
         webgl2Supported,
         webgl2ContextLost,
         webgpuSupported: probeWebGPUSupport(),
         desynchronizedActive,
+        decision: decision ?? {
+            backend: display, wantsWebGL2: display === 'webgl2', unavailableReason: null,
+            fallback: false, blocked: display === 'none', forced: false,
+        },
+        software: gpu?.software ?? false,
+        gpuRenderer: gpu?.renderer ?? null,
+        renderScale,
+    };
+}
+
+/**
+ * @typedef {Object} BackendBadge
+ * @property {string} text
+ * @property {'ok' | 'fallback' | 'blocked'} level
+ * @property {string} title Longer explanation for the tooltip.
+ */
+
+/**
+ * Text for the always-visible HUD backend label, e.g. `Canvas2D (software) · WebGPU N/A`.
+ * Fallbacks and blocked frames are spelled out loudly; normal operation stays compact.
+ * @param {BackendDiagnostics} diag
+ * @param {{ webgpuReady: boolean, webgpuStatus?: string }} webgpu
+ * @returns {BackendBadge}
+ */
+export function formatBackendBadge(diag, webgpu) {
+    const { decision } = diag;
+    const reason = decision.unavailableReason === 'webgl2-context-lost'
+        ? 'WebGL2 context lost'
+        : 'WebGL2 unavailable';
+    const webgpuLabel = webgpu.webgpuReady ? 'WebGPU OK' : 'WebGPU N/A';
+    const webgpuWhy = webgpu.webgpuStatus ? ` (${webgpu.webgpuStatus})` : '';
+
+    if (decision.blocked) {
+        return {
+            level: 'blocked',
+            text: `⛔ ${reason}: nothing is being drawn. This quality needs WebGL2. `
+                + 'Pick Medium or lower, or tick "Allow Canvas2D fallback" in Settings.',
+            title: `GPU: ${diag.gpuRenderer ?? 'unknown'}`,
+        };
+    }
+
+    const scale = diag.renderScale < 1 ? ` @${Math.round(diag.renderScale * 100)}%` : '';
+    if (decision.fallback) {
+        return {
+            level: 'fallback',
+            text: `⚠ FALLBACK: Canvas2D standing in for WebGL2 (${reason})${scale} · ${webgpuLabel}`,
+            title: `Opted in via "Allow Canvas2D fallback". GPU: ${diag.gpuRenderer ?? 'unknown'}`,
+        };
+    }
+
+    const display = decision.backend === 'webgl2' ? 'WebGL2' : 'Canvas2D';
+    const qualifiers = [
+        diag.software ? 'software' : '',
+        decision.forced ? 'forced' : '',
+    ].filter(Boolean).join(', ');
+    return {
+        level: 'ok',
+        text: `${display}${qualifiers ? ` (${qualifiers})` : ''}${scale} · ${webgpuLabel}`,
+        title: `GPU: ${diag.gpuRenderer ?? 'unknown'} · WebGL2 ${diag.webgl2Supported ? 'available' : 'N/A'}`
+            + ` · WebGPU ${webgpu.webgpuReady ? 'ready' : 'N/A'}${webgpuWhy}`,
     };
 }

@@ -10,11 +10,11 @@
  */
 
 /**
- * @typedef {'high' | 'medium' | 'low'} RenderQualityLevel
+ * @typedef {'high' | 'medium' | 'low' | 'minimal'} RenderQualityLevel
  */
 
 /**
- * @typedef {'auto' | 'dev' | 'high' | 'medium' | 'low'} QualityMode
+ * @typedef {'auto' | 'dev' | 'high' | 'medium' | 'low' | 'minimal'} QualityMode
  */
 
 /**
@@ -42,6 +42,7 @@
  * @typedef {Object} AdaptiveOverrides
  * @property {number} particleStrideBoost
  * @property {number} effectScale
+ * @property {number} resolutionStep Auto-tier steps below the `minimal` profile's renderScale (0 = none).
  */
 
 /**
@@ -89,6 +90,11 @@
  * @property {number} scanlineBase
  * @property {'high' | 'medium' | 'low'} caveDetail
  * @property {number} maxEnvParticles
+ * @property {number} shadowScale Multiplier for every Canvas2D shadowBlur (0 disables shadows).
+ * @property {number} lightRadiusScale Multiplier for additive light radii.
+ * @property {number} renderScale Display backing-store resolution relative to CSS pixels.
+ * @property {number} [maxSporeLights] Most spores that cast an additive light (newest first; unset = all).
+ * @property {number} [maxSporeLightRadius] Cap on a spore light's radius before lightRadiusScale (unset = none).
  * @property {number} [webgpuMaxDust]
  * @property {number} [webgpuMaxParticles]
  * @property {number} [webgpuMaxEnvParticles]
@@ -427,6 +433,7 @@
  * @property {boolean} devPerfOverlay
  * @property {PerfMetrics} perfMetrics
  * @property {AdaptiveOverrides} adaptiveOverrides
+ * @property {boolean} [allowRenderFallback] Mirrors the "Allow Canvas2D fallback" setting.
  * @property {Map<number, LaneCrystalPair>} laneMap
  * @property {InstanceType<typeof import('./Entities.js').EnergyRing>[]} energyRings
  * @property {EnvParticle[]} envParticles
@@ -845,6 +852,7 @@
  * Validated settings as stored in the save and used at runtime.
  * @typedef {Object} GameSettings
  * @property {QualityMode} graphics
+ * @property {boolean} allowRenderFallback Opt-in: let Canvas2D stand in (labelled) when a tier's WebGL2 backend is unavailable.
  * @property {GameMode} gameMode
  * @property {boolean} reducedMotion
  * @property {boolean} colorBlindMode

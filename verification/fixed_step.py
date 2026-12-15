@@ -206,6 +206,9 @@ SET_GRAPHICS_JS = """
 
 DEFAULT_QUALITY = "high"
 
+# Applied only while a capture is taken (see capture_fixed_step_screenshot).
+CAPTURE_HIDE_CSS = "#backendBadge { visibility: hidden !important; }"
+
 WAIT_FOR_GAME_JS = """
 async () => {
     const g = window.game;
@@ -334,5 +337,10 @@ def capture_fixed_step_screenshot(page, path: str | Path, *, redraw: bool = Fals
     # clock, which the virtual clock can't reach. For example, the tutorial focus
     # ring pulses scale(1) -> scale(1.01) forever. "disabled" finishes transitions
     # and resets infinite animations to their initial state.
-    page.locator("#gameCanvas").screenshot(path=str(path), animations="disabled")
+    # The backend badge spells out the GPU environment ("Canvas2D (software) ...",
+    # "WebGPU N/A"), which is a property of the machine, not of the frame, so it is
+    # hidden for the capture only. Its behaviour is asserted in verify_render_tiers.py.
+    page.locator("#gameCanvas").screenshot(
+        path=str(path), animations="disabled", style=CAPTURE_HIDE_CSS
+    )
     report_screenshot(str(path))

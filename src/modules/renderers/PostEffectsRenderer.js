@@ -6,7 +6,7 @@ import { resolveDisplayBackend } from './canvasContext.js';
 /** @import { RendererHost } from './RendererHost.js' */
 /** @import { GameState, Launcher, RenderQualityProfile } from '../types.js' */
 /** @import { PostFxUniforms } from './postfx/PostFxUniforms.js' */
-/** @import { DisplayBackendId } from './canvasContext.js' */
+/** @import { DisplayBackendId, DisplayDecision } from './canvasContext.js' */
 
 /** @typedef {DisplayBackendId} PostFxBackendId */
 
@@ -18,25 +18,37 @@ export class PostEffectsRenderer {
         /** @type {WebGL2PostFxBackend | null} */
         this._webgl = null;
         this._webglGeneration = -1;
-        /** @type {PostFxBackendId} */
+        /** @type {PostFxBackendId | 'none'} */
         this._activeBackend = 'canvas2d';
+        /** @type {DisplayDecision} */
+        this._decision = {
+            backend: 'canvas2d', wantsWebGL2: false, unavailableReason: null,
+            fallback: false, blocked: false, forced: false,
+        };
     }
 
-    /** @returns {PostFxBackendId} */
+    /** @returns {PostFxBackendId | 'none'} `'none'` while the frame is blocked (see resolveDisplayBackend). */
     get postFxBackend() {
         return this._activeBackend;
+    }
+
+    /** @returns {DisplayDecision} The decision behind the most recent `syncBackend()`. */
+    get displayDecision() {
+        return this._decision;
     }
 
     /**
      * @param {RenderQualityProfile} profile
      * @param {GameState} gameState
-     * @returns {{ wantsWebGL: boolean, forceCanvas2D: boolean, forceWebGL2: boolean }}
+     * @returns {{ wantsWebGL: boolean, forceCanvas2D: boolean, forceWebGL2: boolean, allowFallback: boolean }}
      */
     _backendIntent(profile, gameState) {
         const forceCanvas2D = typeof window !== 'undefined' && !!window.__FORCE_CANVAS_POSTFX__;
         const forceWebGL2 = typeof window !== 'undefined' && !!window.__FORCE_WEBGL_POSTFX__;
+        const allowFallback = !!gameState.allowRenderFallback
+            || (typeof window !== 'undefined' && !!window.__ALLOW_RENDER_FALLBACK__);
         const wantsWebGL = gameState.renderQuality === 'high' && !!profile.bloom;
-        return { wantsWebGL, forceCanvas2D, forceWebGL2 };
+        return { wantsWebGL, forceCanvas2D, forceWebGL2, allowFallback };
     }
 
     /**
@@ -45,25 +57,26 @@ export class PostEffectsRenderer {
      * @returns {boolean}
      */
     usesWebGL(profile, gameState) {
-        return this.resolveBackend(profile, gameState) === 'webgl2';
+        return this.resolveBackend(profile, gameState).backend === 'webgl2';
     }
 
     /**
-     * Which backend should render *this frame's* content. Reflects transient WebGL context
-     * loss (falls back to Canvas2D) without implying the display canvas should be rebound —
-     * see `syncBackend()`.
+     * What should render *this frame's* content. Reflects transient WebGL context loss
+     * (a labelled fallback with opt-in, otherwise a blocked frame) without implying the
+     * display canvas should be rebound — see `syncBackend()`.
      * @param {RenderQualityProfile} profile
      * @param {GameState} gameState
-     * @returns {PostFxBackendId}
+     * @returns {DisplayDecision}
      */
     resolveBackend(profile, gameState) {
-        const { wantsWebGL, forceCanvas2D, forceWebGL2 } = this._backendIntent(profile, gameState);
+        const { wantsWebGL, forceCanvas2D, forceWebGL2, allowFallback } = this._backendIntent(profile, gameState);
         return resolveDisplayBackend({
             webgl2Supported: this.host.postFxGlReady,
             webgl2ContextLost: this.host.webglContextLost,
             wantsWebGL,
             forceCanvas2D,
             forceWebGL2,
+            allowFallback,
         });
     }
 
@@ -72,7 +85,6 @@ export class PostEffectsRenderer {
      * @param {GameState} gameState
      */
     syncBackend(profile, gameState) {
-        const next = this.resolveBackend(profile, gameState);
         const { wantsWebGL, forceCanvas2D, forceWebGL2 } = this._backendIntent(profile, gameState);
         const wantsWebGLDisplay = !forceCanvas2D && (forceWebGL2 || wantsWebGL);
 
@@ -82,7 +94,8 @@ export class PostEffectsRenderer {
             this.host.ensureCanvas2DDisplay();
         }
 
-        if (next === 'webgl2') {
+        let decision = this.resolveBackend(profile, gameState);
+        if (decision.backend === 'webgl2') {
             if (this._webgl && this._webglGeneration !== this.host.postFxGlGeneration) {
                 this._disposeWebglBackend();
             }
@@ -91,17 +104,19 @@ export class PostEffectsRenderer {
                     this._webgl = new WebGL2PostFxBackend(this.host.postFxGl);
                     this._webglGeneration = this.host.postFxGlGeneration;
                 } catch (err) {
-                    console.info('[PostFX] WebGL2 backend init failed; using Canvas2D.', err);
+                    // Not silent: this marks WebGL2 unsupported, so the decision below becomes
+                    // a labelled fallback (opt-in) or a blocked frame.
+                    console.warn('[PostFX] WebGL2 post-FX failed to initialise; WebGL2 marked unavailable.', err);
                     this.host.postFxGlReady = false;
                     this.host.ensureCanvas2DDisplay();
-                    this._activeBackend = 'canvas2d';
-                    return;
+                    decision = this.resolveBackend(profile, gameState);
                 }
             }
         } else if (this._webgl && !wantsWebGLDisplay) {
             this._disposeWebglBackend();
         }
-        this._activeBackend = next;
+        this._decision = decision;
+        this._activeBackend = decision.backend;
     }
 
     _disposeWebglBackend() {
@@ -199,7 +214,9 @@ export class PostEffectsRenderer {
         ctx.globalCompositeOperation = 'lighter';
         const time = timestamp / 1000;
 
+        const lightRadiusScale = this.host.lightRadiusScale;
         const drawLight = (x, y, color, radius, intensity = 1.0) => {
+            radius *= lightRadiusScale;
             const bucketRadius = Math.floor(radius / 25) * 25 + 25;
             const cacheKey = `${color}-${bucketRadius}`;
             let grad = this.host._gradientCache.get(cacheKey);
@@ -267,9 +284,16 @@ export class PostEffectsRenderer {
             }
         });
 
-        gameState.spores.forEach(s => {
-            drawLight(s.x, s.y, COLORS[s.colorIdx].hex, s.radius * 4, 0.6);
-        });
+        // Each spore light is an additive gradient of radius*4 (up to ~1500 px: full screen).
+        // Cheap tiers cap how many are lit and how far they reach.
+        const maxSporeLights = profile.maxSporeLights ?? Infinity;
+        const maxSporeLightRadius = profile.maxSporeLightRadius ?? Infinity;
+        const spores = gameState.spores;
+        const sporeLightStart = Math.max(0, spores.length - maxSporeLights);
+        for (let i = sporeLightStart; i < spores.length; i++) {
+            const s = spores[i];
+            drawLight(s.x, s.y, COLORS[s.colorIdx].hex, Math.min(s.radius * 4, maxSporeLightRadius), 0.6);
+        }
 
         if (launcher) {
             drawLight(launcher.x, launcher.y, '#00FFFF', 100 + launcher.recoil * 5, 0.4);

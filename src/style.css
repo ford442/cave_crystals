@@ -839,3 +839,95 @@ button:active {
 .achievement-badge-icon {
     font-size: 1rem;
 }
+
+/* Always-visible render backend label (BackendBadge.js), stacked above the FPS counter. */
+#backendBadge {
+    position: absolute;
+    bottom: 30px;
+    right: 10px;
+    max-width: min(560px, calc(100vw - 20px));
+    color: rgba(190, 230, 255, 0.75);
+    font-family: monospace;
+    font-size: 12px;
+    text-align: right;
+    pointer-events: auto;
+    z-index: 100;
+    text-shadow: 0 0 4px rgba(0, 0, 0, 0.9);
+}
+
+#backendBadge:empty {
+    display: none;
+}
+
+#backendBadge[data-level="fallback"] {
+    color: #1a1000;
+    background: #ffb020;
+    font-weight: bold;
+    padding: 4px 8px;
+    border-radius: 4px;
+    text-shadow: none;
+}
+
+/* Top edge, click-through: the controls that fix it (Graphics, the fallback checkbox) sit
+   mid-screen in the start/pause panels and must stay reachable. */
+#backendBadge[data-level="blocked"] {
+    top: max(12px, env(safe-area-inset-top));
+    bottom: auto;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    pointer-events: none;
+    max-width: min(640px, calc(100vw - 32px));
+    padding: 14px 18px;
+    color: #fff;
+    background: #b00020;
+    border: 2px solid #ff6070;
+    border-radius: 8px;
+    font-size: 15px;
+    font-weight: bold;
+    text-align: center;
+    text-shadow: none;
+    z-index: 200;
+}
+
+/* Cheap tiers (low/minimal; toggled by GameLoop): on a software rasteriser a backdrop blur
+   over a canvas that repaints every frame, and infinite compositor animations, cost more than
+   the game itself. Plain translucent panels look nearly the same. */
+body.gfx-lite #startScreen,
+body.gfx-lite #gameOverScreen,
+body.gfx-lite #pauseScreen {
+    backdrop-filter: none;
+    background: rgba(0, 0, 0, 0.9);
+}
+
+body.gfx-lite #nextSporePreview.rainbow-ready,
+body.gfx-lite .tutorial-focus-ring {
+    animation: none;
+}
+
+@media (max-width: 720px) {
+    #backendBadge {
+        bottom: max(28px, calc(20px + env(safe-area-inset-bottom)));
+        right: max(8px, env(safe-area-inset-right));
+        font-size: 11px;
+    }
+}
+
+/* TutorialManager#_placeCard sets `top` inline to keep the card in the free band between the
+   launcher and the crystals; on small screens the card itself must be compact to fit there. */
+@media (max-width: 720px), (max-height: 640px) {
+    #tutorialCard {
+        padding: 10px 14px;
+        max-width: min(420px, calc(100vw - 24px));
+    }
+
+    #tutorialText {
+        margin: 0 0 8px;
+        font-size: 0.95rem;
+        line-height: 1.3;
+    }
+
+    #tutorialActions {
+        gap: 6px 14px;
+    }
+}
