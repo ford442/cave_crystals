@@ -8,6 +8,7 @@ export const LEGACY_AUDIO_KEY = 'cave-crystals-audio';
 /** @type {GameSettings} */
 export const DEFAULT_SETTINGS = {
     graphics: 'auto',
+    allowRenderFallback: false,
     gameMode: 'campaign',
     reducedMotion: false,
     colorBlindMode: false,
@@ -34,7 +35,7 @@ export const DEFAULT_STATS = {
 export const SAVE_VERSION = 2;
 
 /** Runtime mirror of `QualityMode` (types.js). Keep the two in sync. */
-const QUALITY_MODES = new Set(['auto', 'low', 'medium', 'high', 'dev']);
+const QUALITY_MODES = new Set(['auto', 'minimal', 'low', 'medium', 'high', 'dev']);
 /** Runtime mirror of `GameMode` (types.js). Keep the two in sync. */
 const GAME_MODES = new Set(['campaign', 'endless', 'daily']);
 
@@ -70,6 +71,7 @@ export function normalizeSettings(raw = {}) {
     const input = raw.input ?? {};
     return {
         graphics,
+        allowRenderFallback: raw.allowRenderFallback === true,
         gameMode,
         reducedMotion: Boolean(raw.reducedMotion),
         colorBlindMode: Boolean(raw.colorBlindMode),

@@ -103,11 +103,11 @@ export class CrystalRenderer {
                     // Skip shadowBlur on low - use fill color tinting only
                     this.host.ctx.shadowBlur = 0;
                 } else if (profile.crystalDetail === 'medium') {
-                    this.host.ctx.shadowBlur = 15 + (pulse * 20);
+                    this.host.ctx.shadowBlur = this.host.shadow(15 + (pulse * 20));
                     this.host.ctx.shadowColor = 'red';
                 } else {
                     // High: lean on internal glow veins over heavy shadowBlur
-                    this.host.ctx.shadowBlur = 10 + (pulse * 16);
+                    this.host.ctx.shadowBlur = this.host.shadow(10 + (pulse * 16));
                     this.host.ctx.shadowColor = 'red';
                 }
                 // Tint fill slightly red
@@ -119,7 +119,7 @@ export class CrystalRenderer {
                     this.host.ctx.shadowBlur = 0;
                 } else {
                     // Enhanced glow effect for flash
-                    this.host.ctx.shadowBlur = (profile.crystalDetail === 'medium' ? 25 : 50) * c.flash;
+                    this.host.ctx.shadowBlur = this.host.shadow((profile.crystalDetail === 'medium' ? 25 : 50) * c.flash);
                     this.host.ctx.shadowColor = 'white';
                 }
                 this.host.ctx.fillStyle = '#fff';
@@ -128,9 +128,9 @@ export class CrystalRenderer {
                 if (profile.crystalDetail === 'low') {
                     this.host.ctx.shadowBlur = 0;
                 } else if (profile.crystalDetail === 'medium') {
-                    this.host.ctx.shadowBlur = 18;
+                    this.host.ctx.shadowBlur = this.host.shadow(18);
                 } else {
-                    this.host.ctx.shadowBlur = 35;
+                    this.host.ctx.shadowBlur = this.host.shadow(35);
                 }
                 this.host.ctx.shadowColor = col.glow;
                 this.host.ctx.strokeStyle = strokeColor;

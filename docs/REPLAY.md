@@ -48,7 +48,7 @@ Crystal Cave records compact gameplay event logs for deterministic session repro
 | Field | Description |
 |-------|-------------|
 | `gameMode` | `"campaign"`, `"endless"` or `"daily"` |
-| `graphics` | Quality preset: `"low"`, `"medium"`, `"high"`, or `"auto"` |
+| `graphics` | Quality preset: `"minimal"`, `"low"`, `"medium"`, `"high"`, or `"auto"` |
 | `levelIndex` | Campaign level index at recording start (`0` = first level; always `0` for daily) |
 | `dailyKey` | Daily only, required: UTC date `YYYY-MM-DD` of the challenge. |
 | `challengeId` | Daily only, required: id of the challenge in `src/data/challenges.json` that was played. |

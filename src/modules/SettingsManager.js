@@ -66,6 +66,7 @@ export class SettingsManager {
         game.state.colorBlindMode = settings.colorBlindMode;
         game.state.colorPalette = getActivePalette(settings.colorBlindMode);
 
+        game.state.allowRenderFallback = settings.allowRenderFallback;
         game.setQualityMode(settings.graphics);
         SoundManager.applySettings(settings.audio);
         this.syncAllUI();
@@ -106,7 +107,8 @@ export class SettingsManager {
 
         if (settingKey === 'graphics' || settingKey === 'gameMode') {
             settings[settingKey] = value;
-        } else if (settingKey === 'reducedMotion' || settingKey === 'colorBlindMode' || settingKey === 'showTutorial') {
+        } else if (settingKey === 'reducedMotion' || settingKey === 'colorBlindMode' || settingKey === 'showTutorial'
+            || settingKey === 'allowRenderFallback') {
             settings[settingKey] = checked;
             if (settingKey === 'showTutorial' && settings.showTutorial) {
                 settings.tutorialCompleted = false;
@@ -137,6 +139,7 @@ export class SettingsManager {
             if (!root) continue;
 
             const graphics = findControl(root, '[data-setting="graphics"]', HTMLSelectElement);
+            const allowFallback = findControl(root, '[data-setting="allowRenderFallback"]', HTMLInputElement);
             const gameMode = findControl(root, '[data-setting="gameMode"]', HTMLSelectElement);
             const reducedMotion = findControl(root, '[data-setting="reducedMotion"]', HTMLInputElement);
             const colorBlind = findControl(root, '[data-setting="colorBlindMode"]', HTMLInputElement);
@@ -145,6 +148,7 @@ export class SettingsManager {
             const gamepad = findControl(root, '[data-setting="input.gamepad"]', HTMLInputElement);
 
             if (graphics) graphics.value = settings.graphics;
+            if (allowFallback) allowFallback.checked = settings.allowRenderFallback;
             if (gameMode) gameMode.value = settings.gameMode;
             if (reducedMotion) reducedMotion.checked = settings.reducedMotion;
             if (colorBlind) colorBlind.checked = settings.colorBlindMode;

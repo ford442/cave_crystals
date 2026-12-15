@@ -1,6 +1,6 @@
 /** @import { GameState, Launcher, RenderQualityLevel, RenderQualityProfile } from './types.js' */
 
-import { resolveParticleStride } from './RendererConstants.js';
+import { resolveParticleStride, resolveRenderScale } from './RendererConstants.js';
 import { DEFAULT_PALETTE } from './ColorPalettes.js';
 import { RendererHost } from './renderers/RendererHost.js';
 import { CrystalRenderer } from './renderers/CrystalRenderer.js';
@@ -80,6 +80,7 @@ export class Renderer {
      * @returns {import('./renderers/canvasContext.js').BackendDiagnostics & {
      *   particleIntegratorPath: import('./ParticleWorkerBridge.js').IntegratorPath,
      *   webgpuParticlesReady: boolean,
+     *   webgpuStatus: string,
      * }}
      */
     getBackendDiagnostics() {
@@ -88,7 +89,19 @@ export class Renderer {
             ...this.host.getBackendDiagnostics(),
             particleIntegratorPath: status.path,
             webgpuParticlesReady: status.webgpuReady,
+            webgpuStatus: status.webgpuStatus,
         };
+    }
+
+    /**
+     * Can the `high` tier render with its own backend? It needs WebGL2 (or an explicit
+     * `__FORCE_CANVAS_POSTFX__`). Auto quality uses this to avoid *selecting* a tier that
+     * could only run as a fallback; it says nothing about transient context loss.
+     * @returns {boolean}
+     */
+    isHighTierAvailable() {
+        const forced = typeof window !== 'undefined' && !!window.__FORCE_CANVAS_POSTFX__;
+        return this.host.postFxGlReady || forced;
     }
 
     /**
@@ -118,7 +131,20 @@ export class Renderer {
         const { host, crystal, cave, post, hud, particles } = this;
         const profile = this.getQualityProfile(gameState.renderQuality);
         post.syncBackend(profile, gameState);
+        host.setRenderScale(resolveRenderScale(profile, gameState.adaptiveOverrides?.resolutionStep));
+        host.shadowScale = profile.shadowScale ?? 1;
+        host.lightRadiusScale = profile.lightRadiusScale ?? 1;
         if (!host.ctx) return;
+        if (post.displayDecision.blocked) {
+            // No silent fallback: the tier needs WebGL2 and none was opted into. Draw nothing
+            // (black, where the display still has a 2D context); the HUD badge says why.
+            if (host._displayMode === 'canvas2d') {
+                host.ctx.setTransform(1, 0, 0, 1, 0, 0);
+                host.ctx.fillStyle = '#000';
+                host.ctx.fillRect(0, 0, host.width, host.height);
+            }
+            return;
+        }
         const motionScale = gameState.motionScale ?? 1;
         host.motionScale = motionScale;
         host.activePalette = gameState.colorPalette || DEFAULT_PALETTE;

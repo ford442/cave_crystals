@@ -20,6 +20,11 @@ export class GameLoop {
         this.juice = systems.juice;
         this.collision = systems.collision;
         this.combo = systems.combo;
+        /**
+         * Whether `body.gfx-lite` is currently applied (undefined until the first frame).
+         * @type {boolean | undefined}
+         */
+        this._gfxLite = undefined;
     }
 
     /** @param {number} dt */
@@ -640,7 +645,28 @@ export class GameLoop {
         }
         this.juice.calculateShake();
         game.renderer.draw(game.state, game.launcher, timestamp);
+        this.updateBackendStatus();
 
         requestAnimationFrame(game._boundLoop);
+    }
+
+    /**
+     * Keep the HUD backend badge current, and pause a live run while the frame is blocked
+     * (its tier needs WebGL2, none is available, and no fallback was opted into): the
+     * player can't see the playfield, so the run must not keep going underneath. Also
+     * toggles `body.gfx-lite` (cheap CSS) on the low/minimal tiers.
+     */
+    updateBackendStatus() {
+        const game = this.game;
+        game.backendBadge?.update(game.renderer.getBackendDiagnostics());
+        const state = game.state;
+        const lite = state.renderQuality === 'low' || state.renderQuality === 'minimal';
+        if (lite !== this._gfxLite && typeof document !== 'undefined') {
+            this._gfxLite = lite;
+            document.body.classList.toggle('gfx-lite', lite);
+        }
+        if (game.renderer.post.displayDecision.blocked && state.active && !state.paused) {
+            game.togglePause();
+        }
     }
 }

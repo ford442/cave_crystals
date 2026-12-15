@@ -125,7 +125,7 @@ export class CaveRenderer {
                 ctx.lineCap = 'round';
                 ctx.lineJoin = 'round';
                 ctx.shadowColor = vein.color;
-                ctx.shadowBlur = 6 + pulse * 10;
+                ctx.shadowBlur = this.host.shadow(6 + pulse * 10);
                 ctx.beginPath();
                 ctx.moveTo(vein.points[0].x, vein.points[0].y);
                 for (let i = 1; i < vein.points.length; i++) {

@@ -51,7 +51,7 @@ export class ParticleRenderer {
         const alpha = Math.max(0, ring.life);
         this.host.ctx.globalCompositeOperation = 'lighter';
         this.host.ctx.shadowColor = ring.color;
-        this.host.ctx.shadowBlur = ring.isFlash ? 18 : 12;
+        this.host.ctx.shadowBlur = this.host.shadow(ring.isFlash ? 18 : 12);
     
         this.host.ctx.globalAlpha = alpha * (ring.isFlash ? 0.95 : 0.85);
         this.host.ctx.lineWidth = ring.width;

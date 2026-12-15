@@ -82,7 +82,7 @@ export class HudEffectsRenderer {
                  this.host.ctx.strokeStyle = `rgba(0, 255, 255, ${0.1 + (pulse * 0.1)})`; // Cyan glow
                  this.host.ctx.lineWidth = 2;
                  this.host.ctx.shadowColor = 'cyan';
-                 this.host.ctx.shadowBlur = 5;
+                 this.host.ctx.shadowBlur = this.host.shadow(5);
              } else {
                  this.host.ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
                  this.host.ctx.lineWidth = 1;
@@ -154,7 +154,7 @@ export class HudEffectsRenderer {
             this.host.ctx.strokeStyle = col;
             this.host.ctx.lineWidth = 3;
             this.host.ctx.shadowColor = col;
-            this.host.ctx.shadowBlur = 15;
+            this.host.ctx.shadowBlur = this.host.shadow(15);
             this.host.ctx.setLineDash([20, 10]);
             this.host.ctx.lineDashOffset = -(time / 10); // Fast flow
         } else {
@@ -203,7 +203,7 @@ export class HudEffectsRenderer {
                  this.host.ctx.strokeStyle = paletteCol.hex;
                  this.host.ctx.lineWidth = 3;
                  this.host.ctx.shadowColor = paletteCol.hex;
-                 this.host.ctx.shadowBlur = 10;
+                 this.host.ctx.shadowBlur = this.host.shadow(10);
 
                  this.host.ctx.beginPath();
                  this.host.ctx.arc(0, 0, 30, 0, Math.PI * 2);
@@ -298,7 +298,7 @@ export class HudEffectsRenderer {
     
         // Draw Juicy Launcher Shape (Triangle/Arrow)
         this.host.ctx.fillStyle = mainColor;
-        this.host.ctx.shadowBlur = shadowBlur;
+        this.host.ctx.shadowBlur = this.host.shadow(shadowBlur);
         this.host.ctx.shadowColor = glowColor;
     
         this.host.ctx.beginPath();
@@ -335,7 +335,7 @@ export class HudEffectsRenderer {
             this.host.ctx.globalAlpha = antennaAlpha * 0.7;
             this.host.ctx.strokeStyle = wingColor;
             this.host.ctx.lineWidth = 1.5;
-            this.host.ctx.shadowBlur = 8;
+            this.host.ctx.shadowBlur = this.host.shadow(8);
     
             // Left antenna
             this.host.ctx.beginPath();
@@ -386,7 +386,7 @@ export class HudEffectsRenderer {
         const spin = time / 200;
         this.host.ctx.rotate(spin);
     
-        this.host.ctx.shadowBlur = 20;
+        this.host.ctx.shadowBlur = this.host.shadow(20);
         this.host.ctx.shadowColor = isRainbow
             ? `hsl(${(time / 8) % 360}, 100%, 70%)`
             : col.hex;
@@ -435,7 +435,11 @@ export class HudEffectsRenderer {
         }
         this.host.ctx.fillStyle = sporeGrad;
         this.host.ctx.beginPath();
-        this.host.ctx.arc(0, 0, baseRadius * 2.0, 0, Math.PI * 2);
+        // The cached gradient lives in unit space (stops end at r = 1.8, transparent beyond),
+        // so everything past r ≈ 2 is fully transparent. Filling the old `baseRadius * 2`
+        // disc (up to ~760 px for a grown spore) produced identical pixels but cost a huge
+        // transparent fill per spore on software rasterisers; clamp to the visible extent.
+        this.host.ctx.arc(0, 0, Math.min(baseRadius * 2.0, 2), 0, Math.PI * 2);
         this.host.ctx.fill();
     
         // JUICE: Lightning Arcs
@@ -443,7 +447,7 @@ export class HudEffectsRenderer {
         this.host.ctx.strokeStyle = '#fff';
         this.host.ctx.lineWidth = 2;
         this.host.ctx.lineCap = 'round';
-        this.host.ctx.shadowBlur = 10;
+        this.host.ctx.shadowBlur = this.host.shadow(10);
         this.host.ctx.shadowColor = '#fff';
     
         for (let i = 0; i < s.lightningArcs.length; i++) {

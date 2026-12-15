@@ -33,6 +33,7 @@ import { WebGpuParticleIntegrator } from './WebGpuParticleIntegrator.js';
  * @property {boolean} enabled
  * @property {boolean} ready
  * @property {boolean} webgpuReady
+ * @property {string} webgpuStatus
  */
 
 /**
@@ -146,6 +147,7 @@ export class ParticleWorkerBridge {
             enabled: this.enabled,
             ready: this.ready,
             webgpuReady: this.webGpu.ready,
+            webgpuStatus: this.webGpu.status,
         };
     }
 
@@ -244,7 +246,7 @@ export class ParticleWorkerBridge {
      */
     _canUseWorker(totalVisual, renderQuality) {
         if (!this.enabled || !this.ready || !this.worker) return false;
-        if (renderQuality === 'low') return false;
+        if (renderQuality === 'low' || renderQuality === 'minimal') return false;
         if (totalVisual < WORKER_MIN_PARTICLES) return false;
         if (this.inFlight > 1) return false;
         return true;

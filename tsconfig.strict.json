@@ -28,7 +28,7 @@
     "src/modules/renderers/CrystalRenderer.js": 219,
     "src/modules/renderers/HudEffectsRenderer.js": 269,
     "src/modules/renderers/ParticleRenderer.js": 262,
-    "src/modules/renderers/PostEffectsRenderer.js": 34,
+    "src/modules/renderers/PostEffectsRenderer.js": 33,
     "src/modules/renderers/RendererHost.js": 13,
     "src/modules/renderers/canvasContext.js": 1,
     "src/modules/renderers/postfx/Canvas2DPostFxBackend.js": 38,

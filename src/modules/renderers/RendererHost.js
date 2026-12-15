@@ -7,8 +7,10 @@ import {
     createCanvas2DContext,
     createWebGL2Context,
     GRAIN_BUFFER_CONTEXT,
+    installBackingStoreScale,
     MAIN_CANVAS_CONTEXT,
     OFFSCREEN_FX_CONTEXT,
+    probeGpuRenderer,
     probeWebGL2Support,
     replaceCanvasElement,
     WEBGL2_DISPLAY_CONTEXT,
@@ -42,8 +44,21 @@ export class RendererHost {
         /** @type {CanvasRenderingContext2D | null} */
         this._sceneCtx = scene.ctx;
 
+        /**
+         * Display backing-store resolution relative to CSS pixels (Canvas2D display only; the
+         * WebGL2 path always runs at 1). Renderers keep drawing in CSS-pixel coordinates.
+         */
+        this.renderScale = 1;
+        /** @type {import('./canvasContext.js').BackingScale} */
+        this._backingScale = { sx: 1, sy: 1 };
+        /** Multiplier for every Canvas2D shadowBlur; see {@link RendererHost#shadow}. */
+        this.shadowScale = 1;
+        /** Multiplier for additive light radii (current quality profile). */
+        this.lightRadiusScale = 1;
+
         const main = createCanvas2DContext(canvas, MAIN_CANVAS_CONTEXT, { retryWithoutDesync: true });
         this.ctx = main.ctx;
+        if (this.ctx) installBackingStoreScale(this.ctx, () => this._backingScale);
         this._desynchronizedActive = main.desynchronizedActive;
         /** @type {DisplayBackendId} */
         this._displayMode = 'canvas2d';
@@ -136,6 +151,46 @@ export class RendererHost {
         this._syncSceneCanvasSize();
     }
 
+    /**
+     * Scaled shadow blur for the current quality profile. Gaussian shadows dominate frame
+     * cost on a software rasteriser, so the cheap tiers shrink or drop them.
+     * @param {number} blur
+     * @returns {number}
+     */
+    shadow(blur) {
+        return blur * this.shadowScale;
+    }
+
+    /**
+     * Set the Canvas2D display's backing-store resolution (1 = native CSS pixels). Cheap to
+     * call every frame: it only touches the canvas when the value changes.
+     * @param {number} scale
+     */
+    setRenderScale(scale) {
+        const next = Math.max(0.25, Math.min(1, scale));
+        if (next === this.renderScale) return;
+        this.renderScale = next;
+        this._applyBackingSize();
+    }
+
+    /**
+     * Size the display canvas's backing store for the current mode/scale and pin its CSS size
+     * to the logical viewport, so a reduced backing store is stretched to fill it.
+     */
+    _applyBackingSize() {
+        const scale = this._displayMode === 'canvas2d' ? this.renderScale : 1;
+        const bw = Math.max(1, Math.round(this.width * scale));
+        const bh = Math.max(1, Math.round(this.height * scale));
+        if (this.canvas.width !== bw) this.canvas.width = bw;
+        if (this.canvas.height !== bh) this.canvas.height = bh;
+        this.canvas.style.width = `${this.width}px`;
+        this.canvas.style.height = `${this.height}px`;
+        this._backingScale = {
+            sx: this.width > 0 ? bw / this.width : 1,
+            sy: this.height > 0 ? bh / this.height : 1,
+        };
+    }
+
     _syncSceneCanvasSize() {
         this._sceneCanvas.width = this.width;
         this._sceneCanvas.height = this.height;
@@ -165,6 +220,10 @@ export class RendererHost {
         this.postFxGlReady = true;
 
         this._replaceDisplayCanvas();
+        // The clone inherits a possibly-reduced Canvas2D backing store; WebGL2 runs at 1.
+        this.canvas.width = this.width;
+        this.canvas.height = this.height;
+        this._backingScale = { sx: 1, sy: 1 };
         const gl = createWebGL2Context(this.canvas, WEBGL2_DISPLAY_CONTEXT);
         if (!gl) {
             console.info('[PostFX] WebGL2 unavailable on display canvas; using Canvas2D post-processing.');
@@ -213,10 +272,12 @@ export class RendererHost {
 
         const main = createCanvas2DContext(this.canvas, MAIN_CANVAS_CONTEXT, { retryWithoutDesync: true });
         this.ctx = main.ctx;
+        if (this.ctx) installBackingStoreScale(this.ctx, () => this._backingScale);
         this._desynchronizedActive = main.desynchronizedActive;
         this.postFxGl = null;
         this.webglContextLost = false;
         this._displayMode = 'canvas2d';
+        this._applyBackingSize();
         if (this.overlayCanvas) {
             this.overlayCanvas.style.display = 'none';
             if (this.overlayCtx) {
@@ -235,6 +296,9 @@ export class RendererHost {
             webgl2Supported: this.postFxGlReady,
             webgl2ContextLost: this.webglContextLost,
             desynchronizedActive: this._desynchronizedActive,
+            decision: this.post?.displayDecision,
+            gpu: probeGpuRenderer(),
+            renderScale: this._displayMode === 'canvas2d' ? this.renderScale : 1,
         });
     }
 
@@ -254,8 +318,7 @@ export class RendererHost {
             this.overlayCanvas.height = h;
         }
 
-        this.canvas.width = w;
-        this.canvas.height = h;
+        this._applyBackingSize();
         this.laneWidth = w / GAME_CONFIG.lanes;
         this._vignetteGradient = null;
         this._baseVignetteGradient = null;
