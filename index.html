@@ -52,6 +52,20 @@
                                 <option value="dev">Dev (perf HUD)</option>
                             </select>
                         </div>
+                        <div class="settings-row" title="Classic restores the original crystal shading, plasma spores with lightning, and the wide additive glow.">
+                            <label for="styleSelectStart">Look:</label>
+                            <select id="styleSelectStart" data-setting="visualStyle">
+                                <option value="modern" selected>Modern</option>
+                                <option value="classic">Classic</option>
+                            </select>
+                        </div>
+                        <div class="settings-row" title="Classic: debris bursts in every direction, severed chunks pop upward first, and debris hangs in the air during slow motion.">
+                            <label for="debrisSelectStart">Debris physics:</label>
+                            <select id="debrisSelectStart" data-setting="debrisPhysics">
+                                <option value="modern" selected>Modern</option>
+                                <option value="classic">Classic</option>
+                            </select>
+                        </div>
                         <label class="audio-toggle" title="High quality renders through WebGL2. When WebGL2 is missing or its context is lost, draw with Canvas2D instead of stopping (shown as FALLBACK in the HUD).">
                             <input type="checkbox" data-setting="allowRenderFallback"> Allow Canvas2D fallback
                         </label>
@@ -138,6 +152,20 @@
                                 <option value="medium">Medium</option>
                                 <option value="high">High</option>
                                 <option value="dev">Dev (perf HUD)</option>
+                            </select>
+                        </div>
+                        <div class="settings-row" title="Classic restores the original crystal shading, plasma spores with lightning, and the wide additive glow.">
+                            <label for="styleSelectPause">Look:</label>
+                            <select id="styleSelectPause" data-setting="visualStyle">
+                                <option value="modern" selected>Modern</option>
+                                <option value="classic">Classic</option>
+                            </select>
+                        </div>
+                        <div class="settings-row" title="Classic: debris bursts in every direction, severed chunks pop upward first, and debris hangs in the air during slow motion.">
+                            <label for="debrisSelectPause">Debris physics:</label>
+                            <select id="debrisSelectPause" data-setting="debrisPhysics">
+                                <option value="modern" selected>Modern</option>
+                                <option value="classic">Classic</option>
                             </select>
                         </div>
                         <label class="audio-toggle" title="High quality renders through WebGL2. When WebGL2 is missing or its context is lost, draw with Canvas2D instead of stopping (shown as FALLBACK in the HUD).">

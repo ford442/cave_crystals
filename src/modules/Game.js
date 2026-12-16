@@ -178,6 +178,8 @@ export class Game {
                 resolutionStep: 0
             },
             allowRenderFallback: false,
+            visualStyle: 'modern',
+            debrisPhysics: 'modern',
             laneMap: new Map(), // key: lane, value: { top: crystal, bottom: crystal }
             energyRings: [],
             envParticles: [],

@@ -8,6 +8,7 @@ import { CaveRenderer } from './renderers/CaveRenderer.js';
 import { PostEffectsRenderer } from './renderers/PostEffectsRenderer.js';
 import { HudEffectsRenderer } from './renderers/HudEffectsRenderer.js';
 import { ParticleRenderer } from './renderers/ParticleRenderer.js';
+import { ClassicRenderer } from './renderers/ClassicRenderer.js';
 import { particleWorkerBridge } from './ParticleWorkerBridge.js';
 
 export class Renderer {
@@ -36,6 +37,13 @@ export class Renderer {
         this.hud = this.host.hud;
         /** @type {ParticleRenderer} */
         this.particles = this.host.particles;
+        /** Crystal/spore/lighting art of the Classic look (see ClassicRenderer.js). */
+        this.classic = new ClassicRenderer(this.host);
+        /**
+         * Look the last frame was drawn with (`gameState.visualStyle`).
+         * @type {import('./types.js').VisualStyle}
+         */
+        this.visualStyle = 'modern';
     }
 
     /** @returns {HTMLCanvasElement} */
@@ -149,6 +157,8 @@ export class Renderer {
         host.motionScale = motionScale;
         host.activePalette = gameState.colorPalette || DEFAULT_PALETTE;
         host.colorBlindMode = Boolean(gameState.colorBlindMode);
+        const classic = gameState.visualStyle === 'classic';
+        this.visualStyle = classic ? 'classic' : 'modern';
 
         // Start every frame from a known state so a composite op/alpha leaked by a prior
         // frame (or inherited by a freshly swapped display canvas) can't tint this one.
@@ -159,7 +169,11 @@ export class Renderer {
         host.ctx.fillRect(0, 0, host.width, host.height);
 
         cave.drawCaveLayers(gameState, timestamp);
-        post.drawLighting(gameState, launcher, profile, timestamp);
+        if (classic) {
+            this.classic.drawLighting(gameState, launcher, profile, timestamp);
+        } else {
+            post.drawLighting(gameState, launcher, profile, timestamp);
+        }
 
         if (gameState.impactFlash > 0.3) {
             host.ctx.fillStyle = gameState.impactFlashColor || '#000';
@@ -220,9 +234,23 @@ export class Renderer {
         hud.drawLaneHazards(gameState, timestamp);
         hud.drawBossEncounter(gameState, timestamp);
 
+        // Classic: red/cyan offset copies of every crystal whenever the view is moving
+        // (the old build's chromatic fringe, from a lower threshold than the launcher's).
+        const classicChroma = classic && warpMagnitude > 1.0 && motionScale > 0;
         for (let i = 0; i < gameState.crystals.length; i++) {
             const c = gameState.crystals[i];
             const distortion = crystal.getCrystalDistortion(i);
+            if (classic) {
+                if (classicChroma) {
+                    const offset = (3 + warpMagnitude * 0.1) * motionScale;
+                    host.ctx.globalCompositeOperation = 'screen';
+                    this.classic.drawCrystal(c, 'red', timestamp, distortion.x - offset, distortion.y);
+                    this.classic.drawCrystal(c, 'blue', timestamp, distortion.x + offset, distortion.y);
+                    host.ctx.globalCompositeOperation = 'source-over';
+                }
+                this.classic.drawCrystal(c, null, timestamp, distortion.x, distortion.y);
+                continue;
+            }
             crystal.drawComplexCrystal(
                 c, null, particleCount, profile, timestamp, launcher, gameState.spores,
                 distortion.x, distortion.y
@@ -259,7 +287,11 @@ export class Renderer {
         }
 
         for (let i = 0; i < gameState.spores.length; i++) {
-            hud.drawSpore(gameState.spores[i], timestamp);
+            if (classic) {
+                this.classic.drawSpore(gameState.spores[i], timestamp);
+            } else {
+                hud.drawSpore(gameState.spores[i], timestamp);
+            }
         }
 
         const particleLimit = Math.min(profile.maxParticles, particleCount);

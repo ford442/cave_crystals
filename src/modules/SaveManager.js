@@ -3,12 +3,14 @@ import { normalizeSettings as normalizeAudio, DEFAULT_AUDIO_SETTINGS } from './a
 export const STORAGE_KEY = 'cave-crystals-save';
 export const LEGACY_AUDIO_KEY = 'cave-crystals-audio';
 
-/** @import { AudioSettingsData, DailyRecord, GameSettings, GameStats, QualityMode, GameMode, RawGameSettings, RawSaveData, SaveData } from './types.js' */
+/** @import { AudioSettingsData, DailyRecord, DebrisPhysics, GameSettings, GameStats, QualityMode, GameMode, RawGameSettings, RawSaveData, SaveData, VisualStyle } from './types.js' */
 
 /** @type {GameSettings} */
 export const DEFAULT_SETTINGS = {
     graphics: 'auto',
     allowRenderFallback: false,
+    visualStyle: 'modern',
+    debrisPhysics: 'modern',
     gameMode: 'campaign',
     reducedMotion: false,
     colorBlindMode: false,
@@ -72,6 +74,8 @@ export function normalizeSettings(raw = {}) {
     return {
         graphics,
         allowRenderFallback: raw.allowRenderFallback === true,
+        visualStyle: /** @type {VisualStyle} */ (raw.visualStyle === 'classic' ? 'classic' : 'modern'),
+        debrisPhysics: /** @type {DebrisPhysics} */ (raw.debrisPhysics === 'classic' ? 'classic' : 'modern'),
         gameMode,
         reducedMotion: Boolean(raw.reducedMotion),
         colorBlindMode: Boolean(raw.colorBlindMode),

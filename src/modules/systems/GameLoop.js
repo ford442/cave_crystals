@@ -293,6 +293,7 @@ export class GameLoop {
             particles.pop();
         };
 
+        const minDecayScale = game.state.debrisPhysics === 'classic' ? 0 : 0.25;
         for (let i = particles.length - 1; i >= 0; i--) {
             const raw = particles[i];
 
@@ -308,7 +309,7 @@ export class GameLoop {
                 continue;
             }
 
-            p.update(rw, rh, onBounce, timeScale);
+            p.update(rw, rh, onBounce, timeScale, minDecayScale);
 
             if (p.type === 'chunk' && (p.hitFloor || p.hitWall)) {
                 let angle = -Math.PI / 2;

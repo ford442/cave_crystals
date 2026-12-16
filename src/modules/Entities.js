@@ -405,8 +405,11 @@ export class Particle {
      * @param {number} rendererHeight
      * @param {ImpactDustCallback | undefined} onBounceCallback
      * @param {number} [timeScale]
+     * @param {number} [minDecayScale] Floor on how far slow motion slows life decay. The
+     *   default keeps particles from becoming immortal in slow-mo; classic debris physics
+     *   passes 0 so debris hangs in the air for the whole slow-mo, as it used to.
      */
-    update(rendererWidth, rendererHeight, onBounceCallback, timeScale = 1.0) {
+    update(rendererWidth, rendererHeight, onBounceCallback, timeScale = 1.0, minDecayScale = 0.25) {
         // Apply physics
         this.x += this.vx * timeScale;
         this.y += this.vy * timeScale;
@@ -472,7 +475,7 @@ export class Particle {
         this.angleY += this.velAngleY * timeScale;
 
         // Decay: clamp timeScale so slow-mo doesn't make particles immortal
-        const lifeDecayScale = Math.max(timeScale, 0.25);
+        const lifeDecayScale = Math.max(timeScale, minDecayScale);
         this.life -= 0.015 * lifeDecayScale;
         this._cacheDrawState(rendererWidth, rendererHeight);
     }
