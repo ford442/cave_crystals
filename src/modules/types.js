@@ -18,6 +18,19 @@
  */
 
 /**
+ * Art style for crystals, spores and lighting. `classic` is the Feb 2026 look
+ * (ClassicRenderer.js); it is independent of the quality tier.
+ * @typedef {'modern' | 'classic'} VisualStyle
+ */
+
+/**
+ * How impact debris moves. `classic` restores the Feb 2026 behaviour: debris bursts in
+ * every direction, severed chunks pop upward first, and particles keep their full
+ * lifetime in slow motion. Visual only; gameplay RNG and scoring are unaffected.
+ * @typedef {'modern' | 'classic'} DebrisPhysics
+ */
+
+/**
  * @typedef {'spark' | 'shard' | 'debris' | 'chunk' | 'aura' | 'ember'} ParticleType
  */
 
@@ -434,6 +447,8 @@
  * @property {PerfMetrics} perfMetrics
  * @property {AdaptiveOverrides} adaptiveOverrides
  * @property {boolean} [allowRenderFallback] Mirrors the "Allow Canvas2D fallback" setting.
+ * @property {VisualStyle} [visualStyle] Mirrors the "Look" setting.
+ * @property {DebrisPhysics} [debrisPhysics] Mirrors the "Debris physics" setting.
  * @property {Map<number, LaneCrystalPair>} laneMap
  * @property {InstanceType<typeof import('./Entities.js').EnergyRing>[]} energyRings
  * @property {EnvParticle[]} envParticles
@@ -853,6 +868,8 @@
  * @typedef {Object} GameSettings
  * @property {QualityMode} graphics
  * @property {boolean} allowRenderFallback Opt-in: let Canvas2D stand in (labelled) when a tier's WebGL2 backend is unavailable.
+ * @property {VisualStyle} visualStyle
+ * @property {DebrisPhysics} debrisPhysics
  * @property {GameMode} gameMode
  * @property {boolean} reducedMotion
  * @property {boolean} colorBlindMode
@@ -866,9 +883,11 @@
  * Settings from outside the type system: parsed localStorage JSON, a save written by an
  * older version, or a raw DOM control value. `normalizeSettings` accepts this and returns a
  * validated {@link GameSettings}. Every `GameSettings` is also a valid `RawGameSettings`.
- * @typedef {Omit<Partial<GameSettings>, 'graphics' | 'gameMode' | 'input' | 'audio'> & {
+ * @typedef {Omit<Partial<GameSettings>, 'graphics' | 'gameMode' | 'visualStyle' | 'debrisPhysics' | 'input' | 'audio'> & {
  *     graphics?: string,
  *     gameMode?: string,
+ *     visualStyle?: string,
+ *     debrisPhysics?: string,
  *     input?: Partial<InputSettings>,
  *     audio?: Partial<AudioSettingsData>,
  * }} RawGameSettings

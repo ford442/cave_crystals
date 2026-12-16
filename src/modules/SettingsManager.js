@@ -67,6 +67,8 @@ export class SettingsManager {
         game.state.colorPalette = getActivePalette(settings.colorBlindMode);
 
         game.state.allowRenderFallback = settings.allowRenderFallback;
+        game.state.visualStyle = settings.visualStyle;
+        game.state.debrisPhysics = settings.debrisPhysics;
         game.setQualityMode(settings.graphics);
         SoundManager.applySettings(settings.audio);
         this.syncAllUI();
@@ -105,7 +107,8 @@ export class SettingsManager {
         /** @type {RawGameSettings} */
         const settings = { ...this.get() };
 
-        if (settingKey === 'graphics' || settingKey === 'gameMode') {
+        if (settingKey === 'graphics' || settingKey === 'gameMode'
+            || settingKey === 'visualStyle' || settingKey === 'debrisPhysics') {
             settings[settingKey] = value;
         } else if (settingKey === 'reducedMotion' || settingKey === 'colorBlindMode' || settingKey === 'showTutorial'
             || settingKey === 'allowRenderFallback') {
@@ -140,6 +143,8 @@ export class SettingsManager {
 
             const graphics = findControl(root, '[data-setting="graphics"]', HTMLSelectElement);
             const allowFallback = findControl(root, '[data-setting="allowRenderFallback"]', HTMLInputElement);
+            const visualStyle = findControl(root, '[data-setting="visualStyle"]', HTMLSelectElement);
+            const debrisPhysics = findControl(root, '[data-setting="debrisPhysics"]', HTMLSelectElement);
             const gameMode = findControl(root, '[data-setting="gameMode"]', HTMLSelectElement);
             const reducedMotion = findControl(root, '[data-setting="reducedMotion"]', HTMLInputElement);
             const colorBlind = findControl(root, '[data-setting="colorBlindMode"]', HTMLInputElement);
@@ -149,6 +154,8 @@ export class SettingsManager {
 
             if (graphics) graphics.value = settings.graphics;
             if (allowFallback) allowFallback.checked = settings.allowRenderFallback;
+            if (visualStyle) visualStyle.value = settings.visualStyle;
+            if (debrisPhysics) debrisPhysics.value = settings.debrisPhysics;
             if (gameMode) gameMode.value = settings.gameMode;
             if (reducedMotion) reducedMotion.checked = settings.reducedMotion;
             if (colorBlind) colorBlind.checked = settings.colorBlindMode;

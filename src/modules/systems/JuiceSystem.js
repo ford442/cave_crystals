@@ -219,6 +219,8 @@ export class JuiceSystem {
 
     createDebris(x, y, color, count = 4, angle = null, spread = 1.0) {
         const { state, renderer, particlePool } = this.game;
+        // Classic debris physics: bursts in every direction, ignoring the impact direction.
+        if (state.debrisPhysics === 'classic') angle = null;
         const scaledCount = Math.max(1, Math.floor(count * this.quality.getQualityScale()));
         const maxParticles = renderer.getQualityProfile(state.renderQuality).maxParticles;
         for (let i = 0; i < scaledCount; i++) {
@@ -243,6 +245,8 @@ export class JuiceSystem {
     createCrystalChunk(x, y, color, dirY = -1) {
         const p = this.game.particlePool.acquire(x, y, color, null, null, 'chunk');
         p.vx = (Math.random() - 0.5) * 4;
+        // Classic debris physics: always pop up first (a top crystal's chunk hops, then falls).
+        if (this.game.state.debrisPhysics === 'classic') dirY = -1;
         p.vy = (Math.random() * 5 + 2) * dirY;
         this.game.state.particles.push(p);
     }

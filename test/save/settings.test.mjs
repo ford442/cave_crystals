@@ -90,6 +90,20 @@ describe('SaveManager', () => {
     });
 });
 
+describe('Look and debris physics settings', () => {
+    it('default to modern and keep only known values', async () => {
+        const { normalizeSettings } = await import('../../src/modules/SaveManager.js');
+        assert.equal(normalizeSettings({}).visualStyle, 'modern');
+        assert.equal(normalizeSettings({}).debrisPhysics, 'modern');
+        const classic = normalizeSettings({ visualStyle: 'classic', debrisPhysics: 'classic' });
+        assert.equal(classic.visualStyle, 'classic');
+        assert.equal(classic.debrisPhysics, 'classic');
+        const junk = normalizeSettings({ visualStyle: 'retro', debrisPhysics: 'heavy' });
+        assert.equal(junk.visualStyle, 'modern');
+        assert.equal(junk.debrisPhysics, 'modern');
+    });
+});
+
 describe('SettingsManager', () => {
     it('returns reduced motion scale', () => {
         const save = new SaveManager();
