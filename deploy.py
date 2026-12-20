@@ -45,6 +45,8 @@ def load_deploy_config() -> dict[str, Any]:
         "contabo_base_url": DEFAULT_CONTABO_BASE_URL,
         "deploy_folder": DEFAULT_DEPLOY_FOLDER,
         "deploy_token": None,
+        "deploy_target": "test",
+        "skip_unchanged": True,
     }
 
     config_path = Path(_env("DEPLOY_CONFIG", LOCAL_CONFIG_FILENAME) or LOCAL_CONFIG_FILENAME)
@@ -63,6 +65,7 @@ def load_deploy_config() -> dict[str, Any]:
         "contabo_base_url": "DEPLOY_CONTABO_BASE_URL",
         "deploy_folder": "DEPLOY_FOLDER",
         "deploy_token": "DEPLOY_TOKEN",
+        "deploy_target": "DEPLOY_TARGET",
     }
     for key, env_name in env_map.items():
         if env_name in os.environ:
@@ -72,12 +75,11 @@ def load_deploy_config() -> dict[str, Any]:
 
 
 
-def fetch_remote_sizes(target_folder, target_site="test"):
+def fetch_remote_sizes(base_url, project_name, token, target_folder, target_site="test"):
     """Ask the VPS for {rel_path: bytes} already on the deploy target."""
-    base = CONTABO_BASE_URL.rstrip("/")
-    url = f"{base}/api/deploy/{PROJECT_NAME}/sizes"
+    base = str(base_url).rstrip("/")
+    url = f"{base}/api/deploy/{project_name}/sizes"
     headers = {}
-    token = globals().get("DEPLOY_TOKEN")
     if token:
         headers["X-Deploy-Token"] = token
     params = {"target_site": target_site or "test"}
@@ -132,12 +134,15 @@ def deploy_bundle(build_path: Path, config: dict[str, Any]) -> bool:
     headers = {"X-Deploy-Token": deploy_token}
 
     print("Building zip archive...")
-    target_folder_for_sizes = globals().get("DEPLOY_FOLDER") or globals().get("TARGET_FOLDER") or PROJECT_NAME
-    if "target_folder" in locals() and target_folder:
-        target_folder_for_sizes = target_folder
-    target_site_for_sizes = globals().get("DEPLOY_TARGET", "test")
-    print("Checking remote file sizes...")
-    skip_sizes = fetch_remote_sizes(target_folder_for_sizes, target_site_for_sizes)
+    target_site = str(config.get("deploy_target") or "test")
+    if target_site not in ("test", "go", "prod"):
+        print(f"ERROR: DEPLOY_TARGET must be test, go or prod (got '{target_site}').")
+        return False
+    print(f"Target site: {target_site}")
+    skip_sizes = {}
+    if config.get("skip_unchanged", True):
+        print("Checking remote file sizes...")
+        skip_sizes = fetch_remote_sizes(base_url, project_name, deploy_token, target_folder, target_site)
     zip_bytes = build_zip(build_path, skip_sizes)
     print(f"Archive size: {len(zip_bytes) / 1024:.1f} KB\n")
 
@@ -151,7 +156,7 @@ def deploy_bundle(build_path: Path, config: dict[str, Any]) -> bool:
         response = requests.post(
             url,
             files={"bundle": ("build.zip", zip_bytes, "application/zip")},
-            data={"target_folder": target_folder},
+            data={"target_folder": target_folder, "target_site": target_site},
             headers=headers,
             timeout=300,
         )
