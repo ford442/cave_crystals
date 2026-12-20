@@ -1,0 +1,4 @@
+# Serve the Vite build correctly from this folder.
+# A stray legacy "1ink.1ink" directory index (UTF-16) used to shadow index.html.
+DirectoryIndex index.html
+AddDefaultCharset UTF-8
