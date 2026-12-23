@@ -12,8 +12,8 @@ import {
     OFFSCREEN_FX_CONTEXT,
     probeGpuRenderer,
     probeWebGL2Support,
+    recordDisplayGpuRenderer,
     replaceCanvasElement,
-    WEBGL2_DISPLAY_CONTEXT,
 } from './canvasContext.js';
 /** @import { BackendDiagnostics, DisplayBackendId } from './canvasContext.js' */
 
@@ -224,7 +224,7 @@ export class RendererHost {
         this.canvas.width = this.width;
         this.canvas.height = this.height;
         this._backingScale = { sx: 1, sy: 1 };
-        const gl = createWebGL2Context(this.canvas, WEBGL2_DISPLAY_CONTEXT);
+        const { gl, majorPerformanceCaveat } = createWebGL2Context(this.canvas);
         if (!gl) {
             console.info('[PostFX] WebGL2 unavailable on display canvas; using Canvas2D post-processing.');
             this.postFxGlReady = false;
@@ -252,6 +252,8 @@ export class RendererHost {
             },
         });
 
+        recordDisplayGpuRenderer(gl, majorPerformanceCaveat);
+        this._desynchronizedActive = gl.getContextAttributes()?.desynchronized === true;
         this.postFxGl = gl;
         this.postFxGlGeneration++;
         this._displayMode = 'webgl2';
@@ -332,7 +334,7 @@ export class RendererHost {
         this._caveGeometry = null;
 
         if (wasWebGL) {
-            const gl = createWebGL2Context(this.canvas, WEBGL2_DISPLAY_CONTEXT);
+            const { gl } = createWebGL2Context(this.canvas);
             if (gl) {
                 this.postFxGl = gl;
                 this.ctx = this._sceneCtx;

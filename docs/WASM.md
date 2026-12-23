@@ -65,6 +65,14 @@ Boss formation authoring (`bosses.json`, phase timings, rewards) is documented i
 | `npm run test:wasm` | **release** | On-demand check of the optimized artifact. Not part of the merge gate. |
 | `npm run asbuild` | debug and release | Explicit local compile of both targets. `dev` and `build` do not call it. |
 
+## Compiler settings
+
+`asconfig.json` uses `runtime: "stub"`: there is no garbage collector and nothing is freed, so allocate managed objects only once, at module top level. A per-call allocation would leak.
+
+`simd`, `bulk-memory` and `nontrapping-f2i` are listed in `enable` so a toolchain default change can't silently drop them. Run `npm run test:wasm` after changing any of these.
+
+The release target has `noAssert` and no source map; use the debug target to diagnose failures.
+
 ## Contract tests
 
 Primary dev/CI gate (compiles debug WASM with assertions and source maps):

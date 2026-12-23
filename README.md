@@ -11,6 +11,8 @@ A procedural arcade shooter built with HTML5 Canvas, WebGL, and the Web Audio AP
 
 ## How to Run
 
+Requires Node `^20.19.0` or `>=22.12.0` (Vite 7).
+
 1.  **Install Dependencies**:
     ```bash
     npm install

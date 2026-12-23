@@ -2,8 +2,15 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
+    MAIN_CANVAS_CONTEXT,
+    WEBGL2_DISPLAY_CONTEXT,
     buildBackendDiagnostics,
+    createWebGL2Context,
     formatBackendBadge,
+    probeGpuRenderer,
+    probeWebGL2Support,
+    recordDisplayGpuRenderer,
+    resetGpuRendererProbe,
     resolveDisplayBackend,
 } from '../../src/modules/renderers/canvasContext.js';
 
@@ -140,5 +147,99 @@ describe('formatBackendBadge', () => {
         assert.equal(badge.level, 'blocked');
         assert.match(badge.text, /nothing is being drawn/);
         assert.match(badge.text, /Allow Canvas2D fallback/);
+    });
+});
+
+/**
+ * Canvas stand-in that records every getContext() call.
+ * @param {{ types?: string[], caveat?: boolean, renderer?: string }} [options]
+ */
+function fakeCanvas({ types = ['webgl2'], caveat = false, renderer = 'ANGLE (NVIDIA)' } = {}) {
+    const calls = [];
+    const gl = {
+        RENDERER: 1,
+        getExtension: () => null,
+        getParameter: () => renderer,
+    };
+    return {
+        calls,
+        gl,
+        getContext(type, attributes) {
+            calls.push({ type, attributes });
+            if (!types.includes(type)) return null;
+            return caveat && attributes.failIfMajorPerformanceCaveat ? null : gl;
+        },
+    };
+}
+
+/** Run `fn` with `document.createElement` returning `canvas`. */
+function withDocument(canvas, fn) {
+    const previous = globalThis.document;
+    globalThis.document = /** @type {any} */ ({ createElement: () => canvas });
+    resetGpuRendererProbe();
+    try {
+        return fn();
+    } finally {
+        globalThis.document = previous;
+        resetGpuRendererProbe();
+    }
+}
+
+describe('WebGL2 context attributes', () => {
+    it('requests an opaque, low-latency, high-performance context with no unused buffers', () => {
+        assert.deepEqual({ ...WEBGL2_DISPLAY_CONTEXT }, {
+            alpha: false,
+            antialias: false,
+            depth: false,
+            stencil: false,
+            desynchronized: true,
+            preserveDrawingBuffer: true,
+            powerPreference: 'high-performance',
+        });
+        assert.equal(WEBGL2_DISPLAY_CONTEXT.desynchronized, MAIN_CANVAS_CONTEXT.desynchronized);
+    });
+
+    it('first asks to fail on a major performance caveat', () => {
+        const canvas = fakeCanvas();
+        const result = createWebGL2Context(/** @type {any} */ (canvas));
+        assert.equal(result.gl, canvas.gl);
+        assert.equal(result.majorPerformanceCaveat, false);
+        assert.deepEqual(canvas.calls.map((c) => c.attributes), [
+            { ...WEBGL2_DISPLAY_CONTEXT, failIfMajorPerformanceCaveat: true },
+        ]);
+    });
+
+    it('accepts a caveated context and reports it', () => {
+        const canvas = fakeCanvas({ caveat: true });
+        const result = createWebGL2Context(/** @type {any} */ (canvas));
+        assert.equal(result.gl, canvas.gl);
+        assert.equal(result.majorPerformanceCaveat, true);
+        assert.equal(canvas.calls[1].attributes.failIfMajorPerformanceCaveat, false);
+    });
+
+    it('returns no context when WebGL2 is unavailable', () => {
+        const result = createWebGL2Context(/** @type {any} */ (fakeCanvas({ types: [] })));
+        assert.deepEqual(result, { gl: null, majorPerformanceCaveat: false });
+    });
+
+    it('probes with the same attributes as the display bind', () => {
+        const bound = fakeCanvas({ caveat: true });
+        createWebGL2Context(/** @type {any} */ (bound));
+        const probed = fakeCanvas({ caveat: true });
+        assert.equal(withDocument(probed, probeWebGL2Support), true);
+        assert.deepEqual(probed.calls, bound.calls);
+    });
+
+    it('marks a caveated GPU as software even with an unrecognised renderer string', () => {
+        const info = withDocument(fakeCanvas({ caveat: true }), probeGpuRenderer);
+        assert.deepEqual(info, { renderer: 'ANGLE (NVIDIA)', software: true });
+    });
+
+    it('lets the bound display context replace the detached probe result', () => {
+        withDocument(fakeCanvas({ renderer: 'SwiftShader' }), () => {
+            assert.equal(probeGpuRenderer().software, true);
+            recordDisplayGpuRenderer(/** @type {any} */ (fakeCanvas().gl), false);
+            assert.deepEqual(probeGpuRenderer(), { renderer: 'ANGLE (NVIDIA)', software: false });
+        });
     });
 });

@@ -15,8 +15,9 @@ export default defineConfig({
   },
   server: {
     fs: {
-      // Allow serving files from the build directory
-      allow: ['..']
+      // Only what the dev server has to read: sources, ASC output in build/, and Vite's own
+      // client. Keeps root files such as deploy.local.json out of reach.
+      allow: ['index.html', 'src', 'build', 'node_modules']
     }
   },
   assetsInclude: ['**/*.wasm'],

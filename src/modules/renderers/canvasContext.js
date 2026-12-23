@@ -111,18 +111,69 @@ export function installBackingStoreScale(ctx, getScale) {
 }
 
 /**
- * WebGL2 display canvas: opaque framebuffer matching MAIN_CANVAS_CONTEXT, no depth buffer
- * (post-FX is a 2D fullscreen-quad pipeline) and no implicit alpha blend against the page.
+ * WebGL2 display canvas. Post-FX is a fullscreen-quad pipeline, so there is no depth, stencil
+ * or MSAA buffer, and the framebuffer is opaque like MAIN_CANVAS_CONTEXT (`premultipliedAlpha`
+ * is left out: it has no effect with `alpha: false`).
+ *
+ * `desynchronized` matches the 2D main context. It needs `preserveDrawingBuffer`: Chrome
+ * otherwise clears the buffer between frames, which a low-latency canvas can show as flicker
+ * (https://developer.chrome.com/blog/desynchronized).
+ *
+ * Capability probes use these same attributes (through {@link createWebGL2Context}), so a
+ * probe cannot pass on a context unlike the one that will be bound.
  */
 export const WEBGL2_DISPLAY_CONTEXT = /** @type {const} */ ({
     alpha: false,
     antialias: false,
     depth: false,
-    premultipliedAlpha: false,
+    stencil: false,
+    desynchronized: true,
+    preserveDrawingBuffer: true,
+    powerPreference: 'high-performance',
 });
 
-/** Options for the throwaway probe canvas used by {@link probeWebGL2Support}. */
-const WEBGL2_PROBE_CONTEXT = /** @type {const} */ ({ alpha: false, antialias: false, depth: false });
+/**
+ * @template {RenderingContext} T
+ * @typedef {Object} CaveatedContext
+ * @property {T | null} gl
+ * @property {boolean} majorPerformanceCaveat The browser only granted the context once
+ *   `failIfMajorPerformanceCaveat` was dropped (typically a software rasteriser).
+ */
+
+/**
+ * Asks for a context that fails on a major performance caveat, then accepts a slow one. A slow
+ * WebGL2 context still counts as available (refusing it would block the `high` tier where it
+ * works today); the caveat is reported so callers can label the machine as software.
+ *
+ * @param {HTMLCanvasElement} canvas
+ * @param {'webgl2' | 'webgl'} type
+ * @returns {CaveatedContext<RenderingContext>}
+ */
+function createCaveatedContext(canvas, type) {
+    for (const majorPerformanceCaveat of [false, true]) {
+        try {
+            const gl = canvas.getContext(type, {
+                ...WEBGL2_DISPLAY_CONTEXT,
+                failIfMajorPerformanceCaveat: !majorPerformanceCaveat,
+            });
+            if (gl) return { gl, majorPerformanceCaveat };
+        } catch {
+            // Treated like a null context: try the next attributes.
+        }
+    }
+    return { gl: null, majorPerformanceCaveat: false };
+}
+
+/**
+ * The one way to create a WebGL2 context, shared by the display bind and the probes. On a
+ * canvas that already has a context this returns that context and reports no caveat.
+ *
+ * @param {HTMLCanvasElement} canvas
+ * @returns {CaveatedContext<WebGL2RenderingContext>}
+ */
+export function createWebGL2Context(canvas) {
+    return /** @type {CaveatedContext<WebGL2RenderingContext>} */ (createCaveatedContext(canvas, 'webgl2'));
+}
 
 /**
  * One-time capability probe on a detached canvas, so it never touches the real display
@@ -131,8 +182,7 @@ const WEBGL2_PROBE_CONTEXT = /** @type {const} */ ({ alpha: false, antialias: fa
  */
 export function probeWebGL2Support() {
     try {
-        const probe = document.createElement('canvas');
-        return !!probe.getContext('webgl2', WEBGL2_PROBE_CONTEXT);
+        return !!createWebGL2Context(document.createElement('canvas')).gl;
     } catch {
         return false;
     }
@@ -146,19 +196,6 @@ export function probeWebGL2Support() {
  */
 export function probeWebGPUSupport() {
     return typeof navigator !== 'undefined' && !!navigator.gpu;
-}
-
-/**
- * @param {HTMLCanvasElement} canvas
- * @param {WebGLContextAttributes} options
- * @returns {WebGL2RenderingContext | null}
- */
-export function createWebGL2Context(canvas, options) {
-    try {
-        return canvas.getContext('webgl2', options);
-    } catch {
-        return null;
-    }
 }
 
 /**
@@ -280,35 +317,52 @@ const SOFTWARE_RENDERER_PATTERN = /swiftshader|llvmpipe|lavapipe|softpipe|softwa
 let gpuRendererInfo = null;
 
 /**
- * One-time (cached) probe of the GPU behind this browser, for the HUD label and for skipping
- * work that can't succeed without a GPU (e.g. a WebGPU adapter request). Uses a detached
- * canvas, so it never touches the display canvas's context-type lock.
+ * @param {WebGLRenderingContext | WebGL2RenderingContext | null} gl
+ * @param {boolean} majorPerformanceCaveat
+ * @returns {GpuRendererInfo}
+ */
+function describeGpu(gl, majorPerformanceCaveat) {
+    /** @type {string | null} */
+    let renderer = null;
+    if (gl) {
+        const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
+        const value = gl.getParameter(debugInfo ? debugInfo.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+        renderer = typeof value === 'string' ? value : null;
+    }
+    return {
+        renderer,
+        software: !gl || majorPerformanceCaveat || (renderer !== null && SOFTWARE_RENDERER_PATTERN.test(renderer)),
+    };
+}
+
+/**
+ * Replace the cached probe result with what the bound display context actually reports.
+ * @param {WebGL2RenderingContext} gl
+ * @param {boolean} majorPerformanceCaveat
+ */
+export function recordDisplayGpuRenderer(gl, majorPerformanceCaveat) {
+    gpuRendererInfo = describeGpu(gl, majorPerformanceCaveat);
+}
+
+/**
+ * Cached GPU description, for the HUD label and for skipping work that can't succeed without
+ * a GPU (e.g. a WebGPU adapter request). Once WebGL2 is bound to the display it describes that
+ * context ({@link recordDisplayGpuRenderer}); before then, a probe on a detached canvas, so it
+ * never touches the display canvas's context-type lock.
  * @returns {GpuRendererInfo}
  */
 export function probeGpuRenderer() {
     if (gpuRendererInfo) return gpuRendererInfo;
-    /** @type {string | null} */
-    let renderer = null;
-    let hasContext = false;
     try {
         const probe = document.createElement('canvas');
-        const gl = /** @type {WebGLRenderingContext | null} */ (
-            probe.getContext('webgl2', WEBGL2_PROBE_CONTEXT) || probe.getContext('webgl', WEBGL2_PROBE_CONTEXT)
-        );
-        if (gl) {
-            hasContext = true;
-            const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
-            const value = gl.getParameter(debugInfo ? debugInfo.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
-            renderer = typeof value === 'string' ? value : null;
-            gl.getExtension('WEBGL_lose_context')?.loseContext();
-        }
+        let result = createCaveatedContext(probe, 'webgl2');
+        if (!result.gl) result = createCaveatedContext(probe, 'webgl');
+        const gl = /** @type {WebGLRenderingContext | null} */ (result.gl);
+        gpuRendererInfo = describeGpu(gl, result.majorPerformanceCaveat);
+        gl?.getExtension('WEBGL_lose_context')?.loseContext();
     } catch {
-        hasContext = false;
+        gpuRendererInfo = { renderer: null, software: true };
     }
-    gpuRendererInfo = {
-        renderer,
-        software: !hasContext || (renderer !== null && SOFTWARE_RENDERER_PATTERN.test(renderer)),
-    };
     return gpuRendererInfo;
 }
 

@@ -98,8 +98,7 @@ export class WebGL2PostFxBackend {
 
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, width, height);
-        gl.clearColor(0, 0, 0, 1);
-        gl.clear(gl.COLOR_BUFFER_BIT);
+        // No clear: the quad covers every pixel, and clearing a desynchronized canvas can flicker.
         gl.bindVertexArray(this._quad.vao);
         gl.useProgram(this._blitProg);
         gl.activeTexture(gl.TEXTURE0);

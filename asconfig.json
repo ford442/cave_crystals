@@ -9,14 +9,16 @@
     "release": {
       "outFile": "build/release.wasm",
       "textFile": "build/release.wat",
-      "sourceMap": true,
+      "sourceMap": false,
       "optimizeLevel": 3,
-      "shrinkLevel": 0,
+      "shrinkLevel": 1,
       "converge": false,
-      "noAssert": false
+      "noAssert": true
     }
   },
   "options": {
-    "bindings": "esm"
+    "bindings": "esm",
+    "runtime": "stub",
+    "enable": ["simd", "bulk-memory", "nontrapping-f2i"]
   }
 }
