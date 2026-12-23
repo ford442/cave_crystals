@@ -12,15 +12,20 @@ Crystal Cave is intentionally **non-deterministic** for visual juice, but **repl
 
 ### Tier 1 — Gameplay RNG (must match on replay)
 
-Seeded from `replay.seed` via [`GameplayRng`](../src/modules/GameplayRng.js):
+Seeded from `replay.seed` via [`GameplayRng`](../src/modules/GameplayRng.js). A fresh run gets its
+seed from `rollRunSeed()` in the same file, the only gameplay code that reads `Math.random`; the
+seed is stored in the replay. Systems that take an injected RNG (`setRng`, `setGameplayContext`)
+default to `GameplayRng.next`, so a missed injection can't make gameplay unreplayable.
 
 | System | Draw |
 |--------|------|
-| `Game.initCrystals()` | Crystal height and initial `colorIdx` per lane |
+| `SpawnSystem.initCrystals()` | Crystal height and initial `colorIdx` per lane |
 | `ProgressionManager.pickRandomColorIndex()` | Next spore color after each shot / level start |
 | `CollisionSystem.applyCrystalHit()` | Match recolor (`colorCount` from active level) |
 | `ComboSystem.handleSporeScore()` | Soul-orb count per match (`3 + [0,1]`) |
 | `PowerUpManager.rollPickup()` | Weighted power-up drop rolls |
+| `EncounterSystem.maybeStartBoss()` | Boss formation seed |
+| `HazardController` | Lane picks and color-shift recolors |
 
 **Score is Tier-1 too.** `ComboSystem.creditScore()` adds a match's points to `state.score` at
 the collision, along with the endless wave level-up and its slow-mo. Soul orbs only animate the
@@ -33,7 +38,7 @@ WASM juice LCG (`fastRandom`) is synced at session start: `wasm.setSeed(seed ^ 0
 
 ### Tier 2 — Visual / audio fluff (may diverge)
 
-Uses `Math.random()` — does not affect score or win/loss:
+Uses `juiceRandom()` from [`JuiceRng`](../src/modules/JuiceRng.js), a thin wrapper over `Math.random()` — does not affect score or win/loss:
 
 - Particle velocities, sizes, trails, film grain, screen shake offsets
 - Audio pitch jitter, environmental motes, dust spawn positions
@@ -42,6 +47,15 @@ Uses `Math.random()` — does not affect score or win/loss:
 ### Tier 3 — Environment (deterministic per canvas size)
 
 - Cave stalactite layout (`CaveRenderer` LCG from canvas dimensions)
+
+### Checking the split
+
+Calls to `Math.random` may appear only in `GameplayRng.js` (`rollRunSeed`) and `JuiceRng.js`
+(the `ClassicRenderer.js` hit is a comment):
+
+```bash
+grep -rn "Math\.random()" src --include=*.js
+```
 
 ## Daily challenges
 

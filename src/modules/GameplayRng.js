@@ -16,6 +16,15 @@ export function getGameplaySeed() {
     return seed >>> 0;
 }
 
+/**
+ * Entropy for a fresh, unseeded run. The one place gameplay reads `Math.random`: the result
+ * becomes the run seed, is stored in the replay, and every later gameplay draw comes from it.
+ * @returns {number} Unsigned 32-bit seed
+ */
+export function rollRunSeed() {
+    return Math.floor(Math.random() * 0xffffffff);
+}
+
 /** @returns {number} Float in [0, 1) */
 export function next() {
     seed = (Math.imul(seed, 1103515245) + 12345) | 0;

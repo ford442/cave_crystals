@@ -1,5 +1,4 @@
-/** @import { GameState, Launcher, RenderQualityProfile } from '../../types.js' */
-/** @import { RendererHost } from '../RendererHost.js' */
+/** @import { Launcher, RenderContext, RenderQualityProfile, RenderState } from '../../types.js' */
 
 /**
  * @typedef {Object} PostFxUniforms
@@ -22,10 +21,10 @@
 
 /**
  * Shared post-FX parameters for Canvas2D and WebGL2 backends.
- * @param {GameState} gameState
+ * @param {RenderState} gameState
  * @param {RenderQualityProfile} profile
  * @param {Launcher | null | undefined} launcher
- * @param {RendererHost} host
+ * @param {RenderContext} host
  * @param {number} timestamp
  * @returns {PostFxUniforms}
  */

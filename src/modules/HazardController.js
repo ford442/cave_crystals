@@ -13,6 +13,8 @@
 
 /** @import { Crystal, LevelHazard } from './types.js' */
 
+import { next as gameplayRandom } from './GameplayRng.js';
+
 /**
  * @typedef {Object} HazardEvent
  * @property {'tremor' | 'color_shift'} kind
@@ -44,7 +46,7 @@
 export class HazardController {
     constructor() {
         /** @type {() => number} */
-        this._rng = Math.random;
+        this._rng = gameplayRandom;
         /** @type {number} */
         this.lanes = 0;
         /** @type {number} */

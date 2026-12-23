@@ -7,10 +7,8 @@
     "checkJs": true,
     "noEmit": true,
 
-    // Strictness floor for every file. `strict` stays off here because `noImplicitAny` and
-    // `strictNullChecks` still have ~1,200 violations in the engine/renderer files; those two
-    // (and the rest of `strict`) are enforced per file by tsconfig.strict.json. Flags below are
-    // the strict-family members that already pass everywhere, so they cannot regress.
+    // Strictness floor for every file. Full `strict` (`noImplicitAny`, `strictNullChecks`, ...)
+    // is enforced on top of this by scripts/typecheck-strict.mjs with tsconfig.strict.json.
     "strict": false,
     "alwaysStrict": true,
     "noImplicitThis": true,

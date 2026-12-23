@@ -1,12 +1,24 @@
 import { DEFAULT_PALETTE, drawColorShape } from '../ColorPalettes.js';
-/** @import { RendererHost } from './RendererHost.js' */
+import { juiceRandom } from '../JuiceRng.js';
+/** @import { ChromaOverride, Crystal, DistortionField, Launcher, RenderContext, RenderQualityProfile, RenderState, Shockwave, Spore, Vec2 } from '../types.js' */
 
 export class CrystalRenderer {
-    /** @param {RendererHost} host */
+    /** @param {RenderContext} host */
     constructor(host) {
         this.host = host;
     }
 
+        /**
+         * @param {Crystal} c
+         * @param {ChromaOverride | null} [colorOverride]
+         * @param {number} [particleCount]
+         * @param {RenderQualityProfile} [profile]
+         * @param {number} [timestamp]
+         * @param {Launcher | null} [launcher]
+         * @param {Spore[]} [spores]
+         * @param {number} [distortionX]
+         * @param {number} [distortionY]
+         */
         drawComplexCrystal(c, colorOverride = null, particleCount = 0, profile = this.host._qualityProfiles.high, timestamp = performance.now(), launcher = null, spores = [], distortionX = 0, distortionY = 0) {
             const distortionApplied = distortionX !== 0 || distortionY !== 0;
             if (distortionApplied) {
@@ -142,6 +154,14 @@ export class CrystalRenderer {
             this.host.ctx.lineWidth = baseLineWidth;
             this.host.ctx.lineJoin = 'miter';
         
+            /**
+             * @param {number} offsetX
+             * @param {number} hScale
+             * @param {number} wScale
+             * @param {number} tilt
+             * @param {string} [facetStyle]
+             * @param {number} [shardIndex]
+             */
             const drawShard = (offsetX, hScale, wScale, tilt, facetStyle = 'standard', shardIndex = 0) => {
                 const phaseOff = c.shardPhaseOffsets ? c.shardPhaseOffsets[shardIndex % 5] : 0;
                 // JUICE: Per-shard critical throb — staggered via seeded phase offsets
@@ -672,6 +692,11 @@ export class CrystalRenderer {
             if (distortionApplied) this.host.ctx.restore();
         }
 
+        /**
+         * @param {string} hex
+         * @param {number} amount
+         * @returns {string}
+         */
         darkenColor(hex, amount) {
             // Helper to darken a hex color — cached to avoid regex per call
             const cacheKey = `${hex}-${amount}`;
@@ -688,6 +713,9 @@ export class CrystalRenderer {
             return result;
         }
 
+        /**
+         * @param {number} intensity
+         */
         drawScanlines(intensity) {
             if (!this.host.ctx) return;
             intensity *= (this.host.motionScale ?? 1);
@@ -696,13 +724,16 @@ export class CrystalRenderer {
             const prevFillStyle = this.host.ctx.fillStyle;
             this.host.ctx.globalCompositeOperation = 'source-over';
             this.host.ctx.globalAlpha = intensity * 0.3;
-            this.host.ctx.fillStyle = this.host.scanlinePattern;
+            if (this.host.scanlinePattern) this.host.ctx.fillStyle = this.host.scanlinePattern;
             this.host.ctx.fillRect(0, 0, this.host.width, this.host.height);
             this.host.ctx.globalCompositeOperation = prevComposite;
             this.host.ctx.globalAlpha = prevAlpha;
             this.host.ctx.fillStyle = prevFillStyle;
         }
 
+        /**
+         * @param {number} intensity
+         */
         drawGlitch(intensity) {
             if (!this.host.ctx) return;
             intensity *= (this.host.motionScale ?? 1);
@@ -715,13 +746,13 @@ export class CrystalRenderer {
                 this.host._glitchRects = [];
                 for (let i = 0; i < numGlitches; i++) {
                     this.host._glitchRects.push({
-                        x: Math.random() * this.host.width,
-                        y: Math.random() * this.host.height,
-                        w: Math.random() * 200 + 50,
-                        h: Math.random() * 30 + 5,
-                        color: Math.random() > 0.5 ? 'rgba(0, 255, 255, 0.5)' : 'rgba(255, 0, 255, 0.5)',
-                        vx: (Math.random() - 0.5) * 4,
-                        vy: (Math.random() - 0.5) * 4
+                        x: juiceRandom() * this.host.width,
+                        y: juiceRandom() * this.host.height,
+                        w: juiceRandom() * 200 + 50,
+                        h: juiceRandom() * 30 + 5,
+                        color: juiceRandom() > 0.5 ? 'rgba(0, 255, 255, 0.5)' : 'rgba(255, 0, 255, 0.5)',
+                        vx: (juiceRandom() - 0.5) * 4,
+                        vy: (juiceRandom() - 0.5) * 4
                     });
                 }
             }
@@ -731,7 +762,7 @@ export class CrystalRenderer {
         
             for (let i = 0; i < this.host._glitchRects.length; i++) {
                 const r = this.host._glitchRects[i];
-                // Animate with pre-set drift (no Math.random in hot path)
+                // Animate with pre-set drift (no juiceRandom in hot path)
                 r.x += r.vx;
                 r.y += r.vy;
                 if (r.x < -r.w) r.x += this.host.width + r.w;
@@ -745,6 +776,12 @@ export class CrystalRenderer {
             this.host.ctx.restore();
         }
 
+        /**
+         * @param {number} x
+         * @param {number} y
+         * @param {Shockwave[]} shockwaves
+         * @returns {Vec2}
+         */
         _computeShockwaveDistortionAt(x, y, shockwaves) {
             if (!shockwaves || shockwaves.length === 0) return { x: 0, y: 0 };
 
@@ -783,6 +820,13 @@ export class CrystalRenderer {
             return { x: dx, y: dy };
         }
 
+        /**
+         * @param {RenderState} gameState
+         * @param {RenderQualityProfile} profile
+         * @param {number} particleCount
+         * @param {Launcher | null} [launcher]
+         * @returns {DistortionField}
+         */
         prepareShockwaveDistortionField(gameState, profile, particleCount, launcher = null) {
             const trackMs = gameState.devPerfOverlay;
             this.host._distortionFieldTrackLookups = trackMs;
@@ -791,8 +835,19 @@ export class CrystalRenderer {
 
             const shockwaves = gameState.shockwaves;
             const field = this.host._distortionField || (this.host._distortionField = {
+                active: false,
+                gridReady: false,
                 entityDx: new Float32Array(16),
-                entityDy: new Float32Array(16)
+                entityDy: new Float32Array(16),
+                entityCount: 0,
+                launcherDx: 0,
+                launcherDy: 0,
+                shockwaves: [],
+                cellSize: 1,
+                cols: 0,
+                rows: 0,
+                dx: new Float32Array(0),
+                dy: new Float32Array(0)
             });
 
             const hasSw = shockwaves && shockwaves.length > 0 && shockwaves.some(sw => sw.life > 0);
@@ -837,7 +892,7 @@ export class CrystalRenderer {
                 field.cols = Math.ceil(this.host.width / cellSize) + 1;
                 field.rows = Math.ceil(this.host.height / cellSize) + 1;
                 const len = field.cols * field.rows;
-                if (!field.dx || field.dx.length < len) {
+                if (field.dx.length < len) {
                     field.dx = new Float32Array(len);
                     field.dy = new Float32Array(len);
                 }
@@ -863,18 +918,30 @@ export class CrystalRenderer {
             return field;
         }
 
+        /**
+         * @param {number} index
+         * @returns {Vec2}
+         */
         getCrystalDistortion(index) {
             const field = this.host._distortionField;
             if (!field || !field.active || index >= field.entityCount) return { x: 0, y: 0 };
             return { x: field.entityDx[index], y: field.entityDy[index] };
         }
 
+        /**
+         * @returns {Vec2}
+         */
         getLauncherDistortion() {
             const field = this.host._distortionField;
             if (!field || !field.active) return { x: 0, y: 0 };
             return { x: field.launcherDx, y: field.launcherDy };
         }
 
+        /**
+         * @param {number} x
+         * @param {number} y
+         * @returns {Vec2}
+         */
         getGridShockwaveDistortion(x, y) {
             const field = this.host._distortionField;
             if (!field || !field.gridReady) return { x: 0, y: 0 };
@@ -905,6 +972,12 @@ export class CrystalRenderer {
             };
         }
 
+        /**
+         * @param {number} x
+         * @param {number} y
+         * @param {RenderState} gameState
+         * @returns {Vec2}
+         */
         calculateShockwaveDistortion(x, y, gameState) {
             const field = this.host._distortionField;
             if (field && field.gridReady) return this.getGridShockwaveDistortion(x, y);

@@ -4,6 +4,7 @@ import { COLORS } from '../Constants.js';
 import { DEFAULT_PALETTE } from '../ColorPalettes.js';
 import { Shockwave, FloatingText, EnergyRing } from '../Entities.js';
 import { wasmManager } from '../WasmManager.js';
+import { juiceRandom } from '../JuiceRng.js';
 
 export class JuiceSystem {
     /**
@@ -87,6 +88,11 @@ export class JuiceSystem {
         this.game.state.energyRings.push(new EnergyRing(x, y, color, combo, options));
     }
 
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {string} color
+     */
     createImpactDust(x, y, color) {
         this.createParticles(x, y, color, 3, -Math.PI / 2, 2.0, 'spark');
     }
@@ -100,16 +106,16 @@ export class JuiceSystem {
         const x = (crystal.lane * renderer.laneWidth) + (renderer.laneWidth / 2) + (crystal.shakeX || 0);
         const tipY = crystal.type === 'top' ? crystal.height : renderer.height - crystal.height;
         const spread = crystal.isCritical ? 28 : 14;
-        const px = x + (Math.random() - 0.5) * spread;
-        const py = tipY + (Math.random() - 0.5) * spread;
+        const px = x + (juiceRandom() - 0.5) * spread;
+        const py = tipY + (juiceRandom() - 0.5) * spread;
 
         const palette = state.colorPalette || DEFAULT_PALETTE;
         const color = palette[crystal.colorIdx].hex;
         state.particles.push(particlePool.acquire(px, py, color, null, null, 'aura'));
 
-        if (crystal.isCritical && Math.random() < 0.4 && state.particles.length < profile.maxParticles) {
-            const px2 = x + (Math.random() - 0.5) * spread * 1.5;
-            const py2 = tipY + (Math.random() - 0.5) * spread * 1.5;
+        if (crystal.isCritical && juiceRandom() < 0.4 && state.particles.length < profile.maxParticles) {
+            const px2 = x + (juiceRandom() - 0.5) * spread * 1.5;
+            const py2 = tipY + (juiceRandom() - 0.5) * spread * 1.5;
             state.particles.push(particlePool.acquire(px2, py2, color, null, null, 'aura'));
         }
     }
@@ -152,7 +158,7 @@ export class JuiceSystem {
             for (let i = 0; i < COLORS.length; i++) {
                 if (state.particles.length >= maxParticles) break;
                 const angle = (i / COLORS.length) * Math.PI * 2;
-                const speed = 6 + Math.random() * 3;
+                const speed = 6 + juiceRandom() * 3;
                 const vx = Math.cos(angle) * speed;
                 const vy = Math.sin(angle) * speed;
                 state.particles.push(particlePool.acquire(x, y, COLORS[i].hex, vx, vy, 'aura'));
@@ -160,6 +166,12 @@ export class JuiceSystem {
         }
     }
 
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {string} color
+     * @param {number} [count]
+     */
     createImpactSparks(x, y, color, count = 4) {
         const { state, renderer, particlePool } = this.game;
         const profile = renderer.getQualityProfile(state.renderQuality);
@@ -168,17 +180,17 @@ export class JuiceSystem {
         const scaled = Math.max(1, Math.floor(count * this.quality.getQualityScale()));
         for (let i = 0; i < scaled; i++) {
             if (state.particles.length >= maxParticles) break;
-            const angle = (i / scaled) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
-            const speed = 9 + Math.random() * 7;
+            const angle = (i / scaled) * Math.PI * 2 + (juiceRandom() - 0.5) * 0.5;
+            const speed = 9 + juiceRandom() * 7;
             const p = particlePool.acquire(
                 x, y, color,
                 Math.cos(angle) * speed,
                 Math.sin(angle) * speed,
                 'spark'
             );
-            p.maxLife = 0.32 + Math.random() * 0.12;
+            p.maxLife = 0.32 + juiceRandom() * 0.12;
             p.life = p.maxLife;
-            p.size = Math.random() * 2.2 + 1.2;
+            p.size = juiceRandom() * 2.2 + 1.2;
             state.particles.push(p);
         }
     }
@@ -205,7 +217,7 @@ export class JuiceSystem {
             if (angle !== null) {
                 const fraction = i / scaledCount;
                 const offset = (fraction - 0.5) * spread;
-                const finalAngle = angle + offset + (Math.random() - 0.5) * 0.2;
+                const finalAngle = angle + offset + (juiceRandom() - 0.5) * 0.2;
                 vx = Math.cos(finalAngle) * speed;
                 vy = Math.sin(finalAngle) * speed;
             } else {
@@ -217,6 +229,14 @@ export class JuiceSystem {
         }
     }
 
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {string} color
+     * @param {number} [count]
+     * @param {number | null} [angle]
+     * @param {number} [spread]
+     */
     createDebris(x, y, color, count = 4, angle = null, spread = 1.0) {
         const { state, renderer, particlePool } = this.game;
         // Classic debris physics: bursts in every direction, ignoring the impact direction.
@@ -226,15 +246,15 @@ export class JuiceSystem {
         for (let i = 0; i < scaledCount; i++) {
             if (state.particles.length >= maxParticles) break;
             let vx, vy;
-            const speed = Math.random() * 5 + 3;
+            const speed = juiceRandom() * 5 + 3;
             if (angle !== null) {
                 const fraction = i / scaledCount;
                 const offset = (fraction - 0.5) * spread;
-                const finalAngle = angle + offset + (Math.random() - 0.5) * 0.2;
+                const finalAngle = angle + offset + (juiceRandom() - 0.5) * 0.2;
                 vx = Math.cos(finalAngle) * speed;
                 vy = Math.sin(finalAngle) * speed;
             } else {
-                const rndAngle = Math.random() * Math.PI * 2;
+                const rndAngle = juiceRandom() * Math.PI * 2;
                 vx = Math.cos(rndAngle) * speed;
                 vy = Math.sin(rndAngle) * speed;
             }
@@ -242,34 +262,57 @@ export class JuiceSystem {
         }
     }
 
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {string} color
+     * @param {number} [dirY]
+     */
     createCrystalChunk(x, y, color, dirY = -1) {
         const p = this.game.particlePool.acquire(x, y, color, null, null, 'chunk');
-        p.vx = (Math.random() - 0.5) * 4;
+        p.vx = (juiceRandom() - 0.5) * 4;
         // Classic debris physics: always pop up first (a top crystal's chunk hops, then falls).
         if (this.game.state.debrisPhysics === 'classic') dirY = -1;
-        p.vy = (Math.random() * 5 + 2) * dirY;
+        p.vy = (juiceRandom() * 5 + 2) * dirY;
         this.game.state.particles.push(p);
     }
 
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {string} color
+     */
     createTrailParticle(x, y, color) {
         const { state, renderer, trailPool } = this.game;
         const count = state.particles.length;
         const profile = renderer.getQualityProfile(state.renderQuality);
         const maxP = profile.maxParticles;
         if (count >= maxP) return;
-        if (count > maxP * 0.85 && Math.random() > 0.4) return;
-        if (count > maxP * 0.7 && Math.random() > 0.65) return;
+        if (count > maxP * 0.85 && juiceRandom() > 0.4) return;
+        if (count > maxP * 0.7 && juiceRandom() > 0.65) return;
         const frameMs = state.perfMetrics?.smoothedFrameMs ?? 16.7;
-        if (frameMs > 20 && Math.random() > 0.45) return;
-        if (count > maxP * 0.55 && Math.random() > 0.5) return;
-        const isEnergy = profile.crystalDetail === 'high' && Math.random() < 0.6;
+        if (frameMs > 20 && juiceRandom() > 0.45) return;
+        if (count > maxP * 0.55 && juiceRandom() > 0.5) return;
+        const isEnergy = profile.crystalDetail === 'high' && juiceRandom() < 0.6;
         state.particles.push(trailPool.acquire(x, y, color, isEnergy));
     }
 
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {string} color
+     */
     createShockwave(x, y, color) {
         this.game.state.shockwaves.push(new Shockwave(x, y, color));
     }
 
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {string} text
+     * @param {string} color
+     * @param {number} [scale]
+     */
     createFloatingText(x, y, text, color, scale = 1.5) {
         this.game.state.floatingTexts.push(new FloatingText(x, y, text, color, scale));
     }
@@ -327,8 +370,8 @@ export class JuiceSystem {
                     for (let i = 0; i < 3; i++) {
                         if (state.particles.length >= profile.maxParticles) break;
                         state.particles.push(particlePool.acquire(
-                            cx + (Math.random() - 0.5) * 24,
-                            tipY + (Math.random() - 0.5) * 24,
+                            cx + (juiceRandom() - 0.5) * 24,
+                            tipY + (juiceRandom() - 0.5) * 24,
                             hexColor, null, null, 'aura'
                         ));
                     }
@@ -342,9 +385,9 @@ export class JuiceSystem {
         const kick = state.kickY || 0;
 
         if (state.shake > 0 || kick > 0.1) {
-            const dx = (Math.random() - 0.5) * state.shake;
-            const dy = (Math.random() - 0.5) * state.shake + kick;
-            const angle = (Math.random() - 0.5) * (state.shake * 0.002);
+            const dx = (juiceRandom() - 0.5) * state.shake;
+            const dy = (juiceRandom() - 0.5) * state.shake + kick;
+            const angle = (juiceRandom() - 0.5) * (state.shake * 0.002);
 
             state.shakeOffset.x = dx;
             state.shakeOffset.y = dy;
@@ -396,8 +439,8 @@ export class JuiceSystem {
                 for (let j = 0; j < emberCount; j++) {
                     if (state.particles.length < profile.maxParticles) {
                         state.particles.push(particlePool.acquire(
-                            x + (Math.random() - 0.5) * 20,
-                            y + (Math.random() - 0.5) * 20,
+                            x + (juiceRandom() - 0.5) * 20,
+                            y + (juiceRandom() - 0.5) * 20,
                             '#FF6600', null, null, 'ember'
                         ));
                     }

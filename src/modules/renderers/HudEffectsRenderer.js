@@ -1,13 +1,19 @@
-/** @import { RendererHost } from './RendererHost.js' */
 
 import { DEFAULT_PALETTE, drawColorShape } from '../ColorPalettes.js';
+/** @import { ChromaOverride, Launcher, RenderContext, RenderQualityProfile, RenderState, Spore } from '../types.js' */
 
 export class HudEffectsRenderer {
-    /** @param {RendererHost} host */
+    /** @param {RenderContext} host */
     constructor(host) {
         this.host = host;
     }
 
+    /**
+     * @param {RenderState} gameState
+     * @param {Launcher | null} launcher
+     * @param {RenderQualityProfile} profile
+     * @param {number} timestamp
+     */
     drawHoloGrid(gameState, launcher, profile, timestamp) {
         // JUICE: Dynamic Holographic Grid
         const particleCount = gameState.particles ? gameState.particles.length : 0;
@@ -121,6 +127,11 @@ export class HudEffectsRenderer {
         this.host.ctx.shadowColor = prevShadowColor;
     }
 
+    /**
+     * @param {RenderState} gameState
+     * @param {Launcher | null} launcher
+     * @param {number} timestamp
+     */
     drawTargetingSystem(gameState, launcher, timestamp) {
         if (!gameState.active || !launcher) return;
     
@@ -260,6 +271,11 @@ export class HudEffectsRenderer {
         this.host.ctx.globalAlpha = prevGlobalAlpha;
     }
 
+    /**
+     * @param {RenderState} gameState
+     * @param {Launcher} launcher
+     * @param {ChromaOverride | null} [colorOverride]
+     */
     drawCursor(gameState, launcher, colorOverride = null) {
         if(!gameState.active || !launcher) return;
     
@@ -355,6 +371,10 @@ export class HudEffectsRenderer {
         this.host.ctx.restore();
     }
 
+    /**
+     * @param {Spore} s
+     * @param {number} timestamp
+     */
     drawSpore(s, timestamp) {
         const palette = this.host.activePalette || DEFAULT_PALETTE;
         const col = palette[s.colorIdx];
@@ -443,7 +463,7 @@ export class HudEffectsRenderer {
         this.host.ctx.fill();
     
         // JUICE: Lightning Arcs
-        // Use pre-generated arcs from spore (no Math.random in draw loop)
+        // Use pre-generated arcs from spore (no juiceRandom in draw loop)
         this.host.ctx.strokeStyle = '#fff';
         this.host.ctx.lineWidth = 2;
         this.host.ctx.lineCap = 'round';
@@ -482,6 +502,10 @@ export class HudEffectsRenderer {
     /**
      * Boss HP bar + telegraph ring (interface overlay).
      * @param {import('../types.js').GameState} gameState
+     * @param {number} timestamp
+     */
+    /**
+     * @param {RenderState} gameState
      * @param {number} timestamp
      */
     drawBossEncounter(gameState, timestamp) {
@@ -602,6 +626,10 @@ export class HudEffectsRenderer {
      * @param {import('../types.js').GameState} gameState
      * @param {number} timestamp
      */
+    /**
+     * @param {RenderState} gameState
+     * @param {number} timestamp
+     */
     drawLaneHazards(gameState, timestamp) {
         const hz = gameState.hazards;
         if (!hz) return;
@@ -667,6 +695,10 @@ export class HudEffectsRenderer {
         ctx.restore();
     }
 
+    /**
+     * @param {RenderState} gameState
+     * @param {RenderQualityProfile} profile
+     */
     drawDevMetricsOverlay(gameState, profile) {
         const m = gameState.perfMetrics;
         const overrides = gameState.adaptiveOverrides;

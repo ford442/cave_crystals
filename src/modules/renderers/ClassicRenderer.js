@@ -15,9 +15,8 @@
  *    from the seeded juice RNG, so fixed-step tests and replays stay deterministic.
  */
 
-/** @import { RendererHost } from './RendererHost.js' */
 /** @import { Crystal, Spore } from '../Entities.js' */
-/** @import { GameState, Launcher, RenderQualityProfile } from '../types.js' */
+/** @import { Launcher, RenderContext, RenderQualityProfile, RenderState } from '../types.js' */
 
 import { DEFAULT_PALETTE, drawColorShape } from '../ColorPalettes.js';
 import { COLORS, GAME_CONFIG } from '../Constants.js';
@@ -99,14 +98,14 @@ export function hash01(a, b, c) {
 }
 
 export class ClassicRenderer {
-    /** @param {RendererHost} host */
+    /** @param {RenderContext} host */
     constructor(host) {
         this.host = host;
     }
 
     /** @returns {CanvasRenderingContext2D} */
     get ctx() {
-        return /** @type {CanvasRenderingContext2D} */ (this.host.ctx);
+        return this.host.ctx;
     }
 
     /**
@@ -134,7 +133,7 @@ export class ClassicRenderer {
      * Additive light pass: broad radial glows (alpha 1 → 0.3 at half radius → 0) around
      * crystals, spores, the launcher, soul orbs and large particles. Overlapping spore lights
      * of different colours are what paint the classic look's rainbow wash.
-     * @param {GameState} gameState
+     * @param {RenderState} gameState
      * @param {Launcher | null} launcher
      * @param {RenderQualityProfile} profile
      * @param {number} timestamp

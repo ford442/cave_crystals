@@ -1,41 +1,50 @@
 import { COLORS, FILM_GRAIN_REFRESH_INTERVAL_MS, FILM_GRAIN_HIGH_REFRESH_INTERVAL_MS, MAX_BLOOM_PARTICLES } from '../../RendererConstants.js';
-/** @import { RendererHost } from '../RendererHost.js' */
-/** @import { GameState, RenderQualityProfile } from '../../types.js' */
+import { juiceRandom } from '../../JuiceRng.js';
+/** @import { RenderContext, RenderQualityProfile, RenderState } from '../../types.js' */
 
 /**
  * Canvas 2D post-processing backend (bloom, color grade, film pass).
  */
 export class Canvas2DPostFxBackend {
-    /** @param {RendererHost} host */
+    /** @param {RenderContext} host */
     constructor(host) {
         this.host = host;
     }
 
-    /** @returns {CanvasRenderingContext2D | null} */
+    /** @returns {CanvasRenderingContext2D} */
     get ctx() {
         return this.host.ctx;
     }
 
     /**
-     * @param {GameState} gameState
+     * @param {RenderState} gameState
      * @param {RenderQualityProfile} profile
      */
     drawBloom(gameState, profile) {
         const host = this.host;
         const ctx = this.ctx;
-        if (!ctx) return;
+        const bctx = host._bloomCtx;
+        if (!ctx || !bctx) return;
 
         const bw = host._bloomCanvas.width;
         const bh = host._bloomCanvas.height;
         const sx = bw / host.width;
         const sy = bh / host.height;
-        const bctx = host._bloomCtx;
         const effectScale = gameState.adaptiveOverrides?.effectScale ?? 1.0;
         const strength = (profile.bloomStrength || 0.85) * effectScale;
 
         bctx.clearRect(0, 0, bw, bh);
         bctx.globalCompositeOperation = 'lighter';
 
+        /**
+         * @param {number} bx
+         * @param {number} by
+         * @param {number} radius
+         * @param {number} r
+         * @param {number} g
+         * @param {number} b
+         * @param {number} alpha
+         */
         const drawBlob = (bx, by, radius, r, g, b, alpha) => {
             const cacheKey = `${Math.floor(r / 64) * 64}-${Math.floor(g / 64) * 64}-${Math.floor(b / 64) * 64}-${Math.floor(radius / 16) * 16}`;
             let grad = host._bloomGradCache.get(cacheKey);
@@ -117,7 +126,7 @@ export class Canvas2DPostFxBackend {
     }
 
     /**
-     * @param {GameState} gameState
+     * @param {RenderState} gameState
      * @param {number} timestamp
      */
     drawColorGrade(gameState, timestamp) {
@@ -235,7 +244,8 @@ export class Canvas2DPostFxBackend {
     drawFilmGrain(timestamp, grainAmount = 1.0, options = {}) {
         const host = this.host;
         const ctx = this.ctx;
-        if (!ctx || grainAmount <= 0) return;
+        const grainCtx = host._grainCtx;
+        if (!ctx || !grainCtx || grainAmount <= 0) return;
 
         const highQuality = options.highQuality === true;
         const comboPulse = options.comboPulse || 0;
@@ -244,20 +254,20 @@ export class Canvas2DPostFxBackend {
 
         if (!host._lastGrainRefresh || timestamp - host._lastGrainRefresh > refreshMs) {
             const size = 256;
-            const img = host._grainCtx.createImageData(size, size);
+            const img = grainCtx.createImageData(size, size);
             for (let i = 0; i < img.data.length; i += 4) {
-                const coarse = Math.random() * 28;
-                const fine = Math.random() * 14;
-                const micro = highQuality ? Math.random() * 8 : 0;
+                const coarse = juiceRandom() * 28;
+                const fine = juiceRandom() * 14;
+                const micro = highQuality ? juiceRandom() * 8 : 0;
                 const v = Math.floor(coarse * (highQuality ? 0.52 : 0.65) + fine * (highQuality ? 0.32 : 0.35) + micro * 0.16);
                 img.data[i] = v;
                 img.data[i + 1] = v;
                 img.data[i + 2] = v;
                 const alphaBase = highQuality ? 18 : 16;
                 const alphaRange = highQuality ? 14 : 10;
-                img.data[i + 3] = Math.floor(alphaBase + Math.random() * alphaRange);
+                img.data[i + 3] = Math.floor(alphaBase + juiceRandom() * alphaRange);
             }
-            host._grainCtx.putImageData(img, 0, 0);
+            grainCtx.putImageData(img, 0, 0);
             host._grainPattern = ctx.createPattern(host._grainCanvas, 'repeat');
             host._lastGrainRefresh = timestamp;
         }
@@ -284,7 +294,7 @@ export class Canvas2DPostFxBackend {
     }
 
     /**
-     * @param {GameState} gameState
+     * @param {RenderState} gameState
      * @param {number} timestamp
      * @param {RenderQualityProfile} profile
      * @param {(intensity: number, ts: number) => void} drawCriticalVignette

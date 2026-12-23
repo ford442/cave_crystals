@@ -220,6 +220,7 @@ export function replaceCanvasElement(canvas) {
  * @returns {() => void} detach
  */
 export function attachWebGLContextLossHandling(canvas, { onLost, onRestored } = {}) {
+    /** @param {Event} event */
     const lostHandler = (event) => {
         event.preventDefault();
         onLost?.();

@@ -59,7 +59,7 @@ const PRIORITY_PARTICLE_TYPES = new Set(['chunk', 'shard', 'debris']);
 
 /**
  * @param {number} index
- * @param {InstanceType<typeof import('./Entities.js').Particle> | InstanceType<typeof import('./Entities.js').TrailParticle>} particle
+ * @param {import('./types.js').AnyParticle} particle
  * @param {number} stride
  * @returns {boolean}
  */

@@ -230,7 +230,7 @@
  * @property {number} x
  * @property {number} y
  * @property {ParticleType} type
- * @property {boolean} [isTrail]
+ * @property {false} isTrail Discriminates {@link AnyParticle}.
  * @property {number} vx
  * @property {number} vy
  * @property {number} life
@@ -250,7 +250,6 @@
  * @property {boolean} [floorBounce]
  * @property {number} [emberHeat]
  * @property {PolyPoint[]} [polyPoints]
- * @property {boolean} [isTrail]
  * @property {number} [_drawAlpha]
  * @property {number} [_screenSize]
  * @property {boolean} [_onScreen]
@@ -259,7 +258,7 @@
 
 /**
  * @typedef {Object} TrailParticle
- * @property {boolean} isTrail
+ * @property {true} isTrail Discriminates {@link AnyParticle}.
  * @property {ParticleType} [type]
  * @property {boolean} [hitFloor]
  * @property {boolean} [hitWall]
@@ -317,6 +316,8 @@
  * @property {number} x
  * @property {number} y
  * @property {string} text
+ * @property {string} baseText Label without a merge counter.
+ * @property {number} repeatCount
  * @property {string} color
  * @property {number} life
  * @property {number} vy
@@ -454,6 +455,125 @@
  * @property {EnvParticle[]} envParticles
  * @property {BossHudState | null} [boss]
  * @property {import('./HazardController.js').HazardRenderState | null} [hazards]
+ */
+
+// ---------------------------------------------------------------------------
+// Rendering (Renderer.js and src/modules/renderers/)
+// ---------------------------------------------------------------------------
+
+/**
+ * One stalactite (top) or stalagmite (bottom) of the generated cave outline.
+ * @typedef {Object} CaveSpike
+ * @property {number} x
+ * @property {number} w
+ * @property {number} depth
+ * @property {number} baseDepth
+ * @property {number} colorIdx
+ */
+
+/**
+ * @typedef {Object} CaveVein
+ * @property {Vec2[]} points
+ * @property {string} color
+ * @property {number} width
+ * @property {number} phase
+ * @property {number} pulseSpeed
+ */
+
+/**
+ * @typedef {Object} CaveBioPatch
+ * @property {number} x
+ * @property {number} y
+ * @property {number} radius
+ * @property {number} colorIdx
+ * @property {number} phase
+ */
+
+/**
+ * Cave layout generated once per canvas size by CaveRenderer (Tier-3 randomness).
+ * @typedef {Object} CaveGeometry
+ * @property {CaveSpike[]} topStalactites
+ * @property {CaveSpike[]} bottomStalactites
+ * @property {CaveVein[]} veins
+ * @property {CaveBioPatch[]} bioPatches
+ * @property {Vec2[]} dripSpawnPositions
+ */
+
+/**
+ * Shockwave displacement precomputed each frame for crystals, the launcher and the holo grid.
+ * @typedef {Object} DistortionField
+ * @property {boolean} active
+ * @property {boolean} gridReady
+ * @property {Float32Array} entityDx Per crystal index.
+ * @property {Float32Array} entityDy
+ * @property {number} entityCount
+ * @property {number} launcherDx
+ * @property {number} launcherDy
+ * @property {Shockwave[]} shockwaves
+ * @property {number} cellSize
+ * @property {number} cols
+ * @property {number} rows
+ * @property {Float32Array} dx Row-major grid, valid while `gridReady`.
+ * @property {Float32Array} dy
+ */
+
+/**
+ * @typedef {Object} GlitchRect
+ * @property {number} x
+ * @property {number} y
+ * @property {number} w
+ * @property {number} h
+ * @property {string} color
+ * @property {number} vx
+ * @property {number} vy
+ */
+
+/**
+ * @typedef {Object} ShaftDustMote
+ * @property {number} nx
+ * @property {number} ny
+ * @property {number} phase
+ * @property {number} size
+ * @property {number} drift
+ */
+
+/**
+ * Tint for the red/cyan offset copies drawn while the view is moving fast.
+ * @typedef {'red' | 'blue'} ChromaOverride
+ */
+
+/** @typedef {import('./renderers/RendererHost.js').RendererHost} RendererHost */
+
+/**
+ * What every composed renderer draws through: the RendererHost as it is guaranteed to be
+ * *during a frame*. `Renderer` wires up the sub-renderers before the first draw and returns
+ * early when the host has no 2D context, so none of these are null here (they are on the bare
+ * host). Get one from `RendererHost#asRenderContext`.
+ *
+ * `ctx` is the live draw target and is swapped mid-frame (scene, overlay, display), so read
+ * it from the context; don't keep a copy across calls.
+ * @typedef {Omit<RendererHost, 'ctx' | 'crystal' | 'cave' | 'post' | 'hud' | 'particles'> & {
+ *     ctx: CanvasRenderingContext2D,
+ *     crystal: import('./renderers/CrystalRenderer.js').CrystalRenderer,
+ *     cave: import('./renderers/CaveRenderer.js').CaveRenderer,
+ *     post: import('./renderers/PostEffectsRenderer.js').PostEffectsRenderer,
+ *     hud: import('./renderers/HudEffectsRenderer.js').HudEffectsRenderer,
+ *     particles: import('./renderers/ParticleRenderer.js').ParticleRenderer,
+ * }} RenderContext
+ */
+
+/**
+ * The slice of {@link GameState} that renderers may read. Anything missing here (score,
+ * growth, timers, ...) is gameplay the renderer has no business depending on; `perfMetrics`
+ * is the only part it writes to.
+ * @typedef {Pick<GameState,
+ *     'active' | 'crystals' | 'spores' | 'particles' | 'shockwaves' | 'floatingTexts' |
+ *     'soulParticles' | 'dustParticles' | 'envParticles' | 'energyRings' | 'boss' | 'hazards' |
+ *     'nextSporeColorIdx' | 'combo' | 'criticalIntensity' | 'impactFlash' | 'impactFlashColor' |
+ *     'shake' | 'shakeOffset' | 'zoom' | 'zoomFocus' | 'timeScale' | 'motionScale' |
+ *     'colorBlindMode' | 'colorPalette' | 'visualStyle' | 'qualityMode' | 'renderQuality' |
+ *     'allowRenderFallback' | 'adaptiveOverrides' | 'devPerfOverlay' | 'perfMetrics'
+ * >} RenderState
  */
 
 /**
@@ -810,14 +930,14 @@
 
 /**
  * @typedef {Object} GameUiElements
- * @property {HTMLElement | null} start
- * @property {HTMLElement | null} gameOver
- * @property {HTMLElement | null} score
- * @property {HTMLElement | null} finalScore
- * @property {HTMLElement | null} level
- * @property {HTMLElement | null} preview
- * @property {HTMLElement | null} startBtn
- * @property {HTMLElement | null} restartBtn
+ * @property {HTMLElement} start
+ * @property {HTMLElement} gameOver
+ * @property {HTMLElement} score
+ * @property {HTMLElement} finalScore
+ * @property {HTMLElement} level
+ * @property {HTMLElement} preview
+ * @property {HTMLElement} startBtn
+ * @property {HTMLElement} restartBtn
  * @property {HTMLElement | null} fps
  * @property {HTMLSelectElement | null} [qualitySelect]
  * @property {HTMLSelectElement | null} [modeSelect]

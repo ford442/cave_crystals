@@ -7,8 +7,7 @@ import { DEFAULT_PALETTE } from './ColorPalettes.js';
 import { SettingsManager } from './SettingsManager.js';
 import { SaveManager } from './SaveManager.js';
 import { InputManager } from './InputManager.js';
-import { Crystal, Spore, Particle, TrailParticle,
-         Launcher, DustParticle, ParticlePool } from './Entities.js';
+import { Launcher, Particle, ParticlePool, TrailParticle } from './Entities.js';
 import { Renderer } from './Renderer.js';
 import { Background } from './Background.js';
 import { wasmManager } from './WasmManager.js';
@@ -17,7 +16,7 @@ import { registerSystems } from './systems/registerSystems.js';
 import { ProgressionManager } from './ProgressionManager.js';
 import { PowerUpManager } from './PowerUpManager.js';
 import { POWER_UPS, ACTIVATION_MODES } from './PowerUpDefinitions.js';
-import { ARCS, LEVELS, getArcForLevelId, getLevelIndexForBoss } from './LevelDefinitions.js';
+import { LEVELS } from './LevelDefinitions.js';
 import { HazardController } from './HazardController.js';
 import { TutorialManager } from './TutorialManager.js';
 import { BossController } from './BossController.js';
@@ -35,6 +34,18 @@ const ACTIVATE_KEYS = new Set(
         .filter(def => def.activation === ACTIVATION_MODES.ON_ACTIVATE && def.activateKey)
         .map(def => def.activateKey)
 );
+
+/**
+ * An element index.html always ships. Failing here names the missing id, instead of a null
+ * dereference later in the run.
+ * @param {string} id
+ * @returns {HTMLElement}
+ */
+function requireElement(id) {
+    const el = document.getElementById(id);
+    if (!el) throw new Error(`Missing required element #${id}`);
+    return el;
+}
 
 /**
  * Core game controller composed from explicit subsystems in ./systems/.
@@ -69,14 +80,14 @@ export class Game {
 
         /** @type {import('./types.js').GameUiElements} */
         this.ui = {
-            start: document.getElementById('startScreen'),
-            gameOver: document.getElementById('gameOverScreen'),
-            score: document.getElementById('scoreVal'),
-            finalScore: document.getElementById('finalScore'),
-            level: document.getElementById('levelVal'),
-            preview: document.getElementById('nextSporePreview'),
-            startBtn: document.getElementById('startBtn'),
-            restartBtn: document.getElementById('restartBtn'),
+            start: requireElement('startScreen'),
+            gameOver: requireElement('gameOverScreen'),
+            score: requireElement('scoreVal'),
+            finalScore: requireElement('finalScore'),
+            level: requireElement('levelVal'),
+            preview: requireElement('nextSporePreview'),
+            startBtn: requireElement('startBtn'),
+            restartBtn: requireElement('restartBtn'),
             fps: document.getElementById('fpsCounter'),
             objectiveLabel: document.getElementById('objectiveLabel'),
             objectiveProgress: document.getElementById('objectiveProgress'),
@@ -208,12 +219,12 @@ export class Game {
         // Object pools for high-frequency particles (reduces GC pressure)
         this.particlePool = new ParticlePool(
             () => new Particle(0, 0, '#fff'),
-            (obj, ...args) => obj.reset(...args),
+            (obj, /** @type {Parameters<Particle['reset']>} */ ...args) => obj.reset(...args),
             400
         );
         this.trailPool = new ParticlePool(
             () => new TrailParticle(0, 0, '#fff'),
-            (obj, ...args) => obj.reset(...args),
+            (obj, /** @type {Parameters<TrailParticle['reset']>} */ ...args) => obj.reset(...args),
             300
         );
 
@@ -250,7 +261,7 @@ export class Game {
         this._boundCreateCrystalChunk = this.createCrystalChunk.bind(this);
         this._boundCreateImpactDust = this.createImpactDust.bind(this);
         this._boundUpdateUI = this.updateUI.bind(this);
-        this._boundOnSporeScore = this._onSporeScore.bind(this);
+        this._boundOnSporeScore = this.systems.scoring.onSporeScore.bind(this.systems.scoring);
 
         this._ambientBatch = new Array(512);
         this._trailUpdateBatch = new Array(512);
@@ -313,7 +324,7 @@ export class Game {
         // Bound to the stable container (not the canvas itself): the renderer may replace the
         // canvas element when switching display backends, which would silently drop a listener
         // attached directly to it.
-        document.getElementById('gameContainer').addEventListener(
+        requireElement('gameContainer').addEventListener(
             'touchstart', (e) => this.handleTouch(e), { passive: false }
         );
         window.addEventListener('keydown', (e) => {
@@ -332,7 +343,7 @@ export class Game {
             if (ACTIVATE_KEYS.has(e.code) && !e.repeat && this.state.active) {
                 this.activateHeldPowerUp();
             }
-            const devMode = import.meta.env.DEV || new URLSearchParams(window.location.search).has('dev');
+            const devMode = import.meta.env?.DEV || new URLSearchParams(window.location.search).has('dev');
             if (devMode && e.code === 'KeyR' && e.ctrlKey && e.shiftKey && !e.repeat) {
                 e.preventDefault();
                 if (this.replay.recorder.isRecording()) {
@@ -420,7 +431,7 @@ export class Game {
         if (config.gameMode === 'daily' && config.dailyKey) {
             return getDailyChallenge(config.dailyKey, { challengeId: config.challengeId }).seed;
         }
-        return Math.floor(Math.random() * 0xffffffff);
+        return gameplayRng.rollRunSeed();
     }
 
     /**
@@ -502,13 +513,7 @@ export class Game {
         this.state.envParticles = [];
         this.state.impactFlash = 0;
 
-        // Spawn Atmospheric Dust
-        const dustCount = this.renderer.getQualityProfile(this.state.renderQuality).maxDust;
-        for (let i = 0; i < dustCount; i++) {
-            const x = Math.random() * this.renderer.width;
-            const y = Math.random() * this.renderer.height;
-            this.state.dustParticles.push(new DustParticle(x, y));
-        }
+        this.systems.spawn.spawnDust();
 
         this.settings.apply(this);
 
@@ -536,193 +541,33 @@ export class Game {
     }
 
     beginCurrentLevel() {
-        this.progression.beginLevel(this.state.score);
-        this.applyLevelConfig();
-        this.systems.collision.setGameplayContext(
-            this.progression.getSpawnConfig().colorCount,
-            gameplayRng.next
-        );
-        this.state.nextSporeColorIdx = this.progression.pickRandomColorIndex();
-        this.state.crystals = [];
-        this.state.spores = [];
-        this.updateLaneMap();
-        this.updateUI();
-        this.updatePowerUpHud();
-        this.initCrystals();
-        this._applyLevelContent();
-        this._maybeStartBoss();
+        return this.systems.levels.beginCurrentLevel();
     }
 
     /**
-     * Configure the data-driven parts of the active level: lane hazards, the power-up drop
-     * pool, and the arc banner when a new arc begins.
-     */
-    _applyLevelContent() {
-        const spawn = this.progression.getSpawnConfig();
-        if (this.progression.isEndless()) {
-            this.hazards.reset();
-            this.powerUps.setPool(null);
-            this.state.hazards = null;
-            return;
-        }
-        const level = /** @type {import('./types.js').LevelDefinition} */ (this.progression.getActiveConfig());
-        this.hazards.configure(level.hazards, { lanes: spawn.lanes, colorCount: spawn.colorCount });
-        this.powerUps.setPool(level.powerUpPool);
-        this.state.hazards = this.hazards.getRenderState();
-
-        if (this.progression.isDaily()) return;
-
-        // Arc banner on the first level of every arc after the first.
-        const arc = getArcForLevelId(level.id);
-        if (arc && arc !== ARCS[0] && arc.levels[0]?.id === level.id) {
-            const color = arc.color || '#FFD700';
-            const title = arc.subtitle ? `${arc.subtitle}: ${arc.name}` : arc.name;
-            this.createFloatingText(this.renderer.width / 2, this.renderer.height * 0.4, title.toUpperCase(), color, 2.4);
-            this.createShockwave(this.renderer.width / 2, this.renderer.height / 2, color);
-        }
-    }
-
-    /**
-     * Juice for hazard warnings/triggers returned by HazardController.update().
      * @param {import('./HazardController.js').HazardEvent} event
      */
     onHazardEvent(event) {
-        const laneW = this.renderer.laneWidth;
-        const color = event.kind === 'tremor' ? '#FF8844' : '#FF77E1';
-        const m = this.state.motionScale;
-        if (event.type === 'warning') {
-            SoundManager.hazardWarning();
-            return;
-        }
-        for (const lane of event.lanes) {
-            const x = lane * laneW + laneW / 2;
-            const y = this.renderer.height / 2;
-            this.createShockwave(x, y, color);
-            this.createParticles(x, y, color, 14);
-        }
-        const label = event.kind === 'tremor' ? 'TREMOR!' : 'SHIFT!';
-        const firstX = event.lanes.length ? event.lanes[0] * laneW + laneW / 2 : this.renderer.width / 2;
-        this.createFloatingText(firstX, this.renderer.height * 0.3, label, color, 1.6);
-        if (event.kind === 'tremor') {
-            this.state.shake = Math.max(this.state.shake, 18 * m);
-            SoundManager.bossSting();
-        } else {
-            SoundManager.powerUpActivate();
-        }
-        this.updateLaneMap();
+        return this.systems.encounters.onHazardEvent(event);
     }
 
     /**
-     * Start a boss encounter when the active level declares a bossId.
-     * @param {string} [forceBossId]
-     */
-    _maybeStartBoss(forceBossId) {
-        this.boss.reset();
-        this.state.boss = null;
-        const cfg = this.progression.getActiveConfig();
-        const bossId = forceBossId
-            || /** @type {import('./types.js').LevelDefinition} */ (cfg).bossId;
-        if (!bossId || this.progression.isEndless()) return;
-
-        const seed = (gameplayRng.next() * 0xffffffff) >>> 0;
-        const lanes = this.progression.getSpawnConfig().lanes;
-        if (!this.boss.start(bossId, { seed, lanes })) return;
-
-        this.boss.applyFormationToCrystals(
-            this.state.crystals,
-            this.progression.getSpawnConfig().colorCount
-        );
-        this.state.boss = this.boss.getHudState();
-        SoundManager.bossSting();
-        const name = this.boss.definition?.name || 'BOSS';
-        this.createFloatingText(
-            this.renderer.width / 2,
-            this.renderer.height * 0.28,
-            name.toUpperCase(),
-            this.boss.definition?.colors?.primary || '#FF4466',
-            2.6
-        );
-        this.createShockwave(
-            this.renderer.width / 2,
-            this.renderer.height / 2,
-            this.boss.definition?.colors?.telegraph || '#FF8800'
-        );
-    }
-
-    /**
-     * Test/debug hook: force-start a boss mid-session (used by verify_boss_encounter.py).
      * @param {string} [bossId]
      */
-    forceStartBoss(bossId = 'convergence') {
-        if (!this.state.active) {
-            this.startGame();
-        }
-        // Jump campaign to the boss level when possible
-        const defLevel = /** @type {import('./types.js').LevelDefinition | undefined} */ (
-            this.progression.getActiveConfig()
-        );
-        const bossLevelIndex = getLevelIndexForBoss(bossId);
-        if (!this.progression.isEndless() && defLevel && defLevel.bossId !== bossId && bossLevelIndex >= 0) {
-            this.progression.levelIndex = bossLevelIndex;
-            this.beginCurrentLevel();
-            if (this.boss.isBusy()) return true;
-        }
-        this._maybeStartBoss(bossId);
-        return this.boss.isBusy();
+    forceStartBoss(bossId) {
+        return this.systems.encounters.forceStartBoss(bossId);
     }
 
     handleBossDefeat() {
-        const def = this.boss.definition;
-        const rewards = def?.rewards || {};
-        const color = def?.colors?.secondary || '#FFD700';
-
-        SoundManager.bossDefeat();
-        this.save.recordBossDefeat();
-        this.systems.achievements.onBossDefeat(def?.id);
-        this.state.score += rewards.scoreBonus || 0;
-        for (const [typeId, count] of Object.entries(rewards.powerUps || {})) {
-            for (let i = 0; i < count; i++) this.grantPowerUp(typeId);
-        }
-
-        this.state.shake = Math.max(this.state.shake, 35 * this.state.motionScale);
-        this.state.impactFlash = 0.9 * this.state.motionScale;
-        this.state.impactFlashColor = color;
-        this.state.targetTimeScale = 0.08;
-        this.state.slowMoTimer = 1600;
-        this.createShockwave(this.renderer.width / 2, this.renderer.height / 2, color);
-        this.createShockwave(this.renderer.width / 2, this.renderer.height / 2, def?.colors?.primary || '#FF4466');
-        this.createFloatingText(
-            this.renderer.width / 2,
-            this.renderer.height / 2,
-            'BOSS DEFEATED!',
-            color,
-            3.2
-        );
-
-        this.state.boss = null;
-        this.boss.reset();
-        this.handleLevelComplete();
+        return this.systems.encounters.handleBossDefeat();
     }
 
     applyLevelConfig() {
-        const spawn = this.progression.getSpawnConfig();
-        GAME_CONFIG.lanes = spawn.lanes;
-        this.resize();
-        this.state.level = this.progression.isEndless()
-            ? 1
-            : /** @type {import('./types.js').LevelDefinition} */ (this.progression.getActiveConfig()).id;
+        return this.systems.levels.applyLevelConfig();
     }
 
     initCrystals() {
-        const spawn = this.progression.getSpawnConfig();
-        for (let i = 0; i < spawn.lanes; i++) {
-            const delay = i * 100;
-            const height = spawn.heightMin + gameplayRng.nextRange(0, spawn.heightMax - spawn.heightMin);
-            const colorIdx = gameplayRng.nextInt(spawn.colorCount);
-            this.state.crystals.push(new Crystal(i, 'top', height, colorIdx, delay));
-            this.state.crystals.push(new Crystal(i, 'bottom', height, colorIdx, delay));
-        }
-        this.updateLaneMap();
+        return this.systems.spawn.initCrystals();
     }
 
     resetGame() {
@@ -750,13 +595,7 @@ export class Game {
     }
 
     updateLaneMap() {
-        this.state.laneMap.clear();
-        this.state.crystals.forEach(c => {
-            if (!this.state.laneMap.has(c.lane)) {
-                this.state.laneMap.set(c.lane, { top: null, bottom: null });
-            }
-            this.state.laneMap.get(c.lane)[c.type] = c;
-        });
+        return this.systems.spawn.updateLaneMap();
     }
 
     /**
@@ -773,12 +612,14 @@ export class Game {
         }
     }
 
+    /** @param {MouseEvent} e */
     handleMouseMove(e) {
         if (!this.state.active || this.replay.player.isActive()) return;
         const lane = Math.floor(e.clientX / this.renderer.laneWidth);
         this.setTargetLane(lane);
     }
 
+    /** @param {MouseEvent} e */
     handleInput(e) {
         if (!this.state.active || this.replay.player.isActive()) return;
         if (performance.now() < this._suppressMouseUntil) {
@@ -788,6 +629,7 @@ export class Game {
         this.shootSpore();
     }
 
+    /** @param {TouchEvent} e */
     handleTouch(e) {
         if (!this.state.active || this.replay.player.isActive()) return;
         const touch = e.changedTouches[0] || e.touches[0];
@@ -805,121 +647,31 @@ export class Game {
     /**
      * @param {{ fromReplay?: boolean }} [options]
      */
-    shootSpore(options = {}) {
-        if (!this.state.active || this.state.paused) return;
-        if (this.replay.player.isActive() && !options.fromReplay) return;
-
-        const fireMul = this.boss.getFireRateMultiplier();
-        if (fireMul < 1 && !options.fromReplay) {
-            const now = this.state.gameClockMs || 0;
-            const minInterval = 220 / fireMul;
-            if (now - this._lastShotAt < minInterval) return;
-            this._lastShotAt = now;
-        }
-
-        this.save.recordShot();
-        SoundManager.shoot();
-        this.launcher.fire();
-
-        const colorIdx = this.state.nextSporeColorIdx;
-        const modifiers = this.powerUps.consumeShotModifiers();
-        const m = this.state.motionScale;
-
-        const lane = this.launcher.targetLane;
-        const x = this.launcher.x;
-        const y = this.launcher.y;
-
-        this.state.kickY = 15 * m;
-        this.state.shake = Math.max(this.state.shake, 5 * m);
-
-        // Visual fluff: Muzzle flash particles
-        const flashColor = modifiers.rainbow ? '#ffffff' : '#fff';
-        this.createParticles(x, y, flashColor, modifiers.rainbow ? 18 : 10);
-
-        this.state.spores.push(new Spore(x, y, lane, colorIdx, modifiers));
-        if (modifiers.rainbow) {
-            SoundManager.powerUpActivate();
-            this.createFloatingText(x, y - 20, 'RAINBOW!', '#ffffff', 1.4);
-        }
-
-        if (!options.fromReplay) {
-            this.replay.recorder.onFire(this);
-        }
-
-        this.state.nextSporeColorIdx = this.progression.pickRandomColorIndex();
-        this.updateUI();
+    shootSpore(options) {
+        return this.systems.spawn.shootSpore(options);
     }
 
     /** @param {string} typeId */
     grantPowerUp(typeId) {
-        const def = POWER_UPS[typeId];
-        if (!def || !this.powerUps.grant(typeId)) return;
-
-        SoundManager.powerUpPickup();
-        const cx = this.renderer.width / 2;
-        const cy = this.renderer.height * 0.35;
-        this.createFloatingText(cx, cy, def.name.toUpperCase(), def.color, 1.6);
-        this.createParticles(cx, cy, def.color, 24);
-        this.createShockwave(cx, cy, def.color);
-        this.systems.juice.addEnergyRing(cx, cy, def.color, 2);
-        this.updatePowerUpHud();
+        return this.systems.powerUps.grant(typeId);
     }
 
     /**
      * @param {{ fromReplay?: boolean }} [options]
      */
-    activateHeldPowerUp(options = {}) {
-        if (!this.state.active) return;
-        if (this.replay.player.isActive() && !options.fromReplay) return;
-        const lane = this.launcher.targetLane;
-        const result = this.powerUps.activateHeld(lane, this.state.crystals);
-        if (!result) return;
-
-        const def = POWER_UPS[result.typeId];
-        const laneX = (lane * this.renderer.laneWidth) + (this.renderer.laneWidth / 2);
-        const laneY = this.renderer.height / 2;
-
-        SoundManager.powerUpActivate();
-        for (const hitLane of result.lanes) {
-            if (hitLane >= GAME_CONFIG.lanes) continue;
-            const x = (hitLane * this.renderer.laneWidth) + (this.renderer.laneWidth / 2);
-            this.createShockwave(x, laneY, def.color);
-            this.createParticles(x, laneY, def.color, hitLane === lane ? 30 : 16);
-        }
-        this.systems.juice.addEnergyRing(laneX, laneY, def.color, 3);
-        this.createFloatingText(laneX, laneY - 40, def.activateText || def.hudLabel, def.color, 2.0);
-        const m = this.state.motionScale;
-        this.state.shake = Math.max(this.state.shake, (result.lanes.length > 1 ? 26 : 20) * m);
-        this.state.impactFlash = 0.4 * m;
-        this.state.impactFlashColor = def.color;
-        if (!options.fromReplay) {
-            this.replay.recorder.onPowerUp(this);
-        }
-        this.updatePowerUpHud();
+    activateHeldPowerUp(options) {
+        return this.systems.powerUps.activateHeld(options);
     }
 
     updatePowerUpHud() {
-        if (!this.ui.powerUpHud) return;
-        const slots = this.powerUps.getHudSlots();
-        this.ui.powerUpHud.innerHTML = slots.map(slot => {
-            const timerHtml = slot.remainingMs != null && slot.durationMs
-                ? `<div class="powerup-timer"><div class="powerup-timer-fill" style="width:${Math.round((slot.remainingMs / slot.durationMs) * 100)}%"></div></div>`
-                : '';
-            const countHtml = slot.count > 1 ? `<span class="powerup-count">x${slot.count}</span>` : '';
-            return `<div class="powerup-slot" data-type="${slot.typeId}" style="--powerup-color:${slot.color}">
-                <span class="powerup-icon">${slot.icon}</span>
-                <span class="powerup-label">${slot.label}</span>
-                ${countHtml}
-                ${timerHtml}
-            </div>`;
-        }).join('');
-
-        if (this.ui.powerUpActivateBtn) {
-            const showActivate = this.powerUps.hasActivatableHeld();
-            this.ui.powerUpActivateBtn.classList.toggle('hidden', !showActivate);
-        }
+        return this.systems.powerUps.updateHud();
     }
 
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {string} color
+     */
     createImpactDust(x, y, color) {
         return this.systems.juice.createImpactDust(x, y, color);
     }
@@ -929,34 +681,86 @@ export class Game {
         return this.systems.juice.createCrystalAura(crystal);
     }
 
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {string} color
+     * @param {number} combo
+     */
     createMatchBurst(x, y, color, combo) {
         return this.systems.juice.createMatchBurst(x, y, color, combo);
     }
 
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {string} color
+     * @param {number} [count]
+     */
     createImpactSparks(x, y, color, count = 4) {
         return this.systems.juice.createImpactSparks(x, y, color, count);
     }
 
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {string} color
+     * @param {number} [count]
+     * @param {number | null} [angle]
+     * @param {number} [spread]
+     * @param {import('./types.js').ParticleType} [type]
+     */
     createParticles(x, y, color, count = 20, angle = null, spread = 1.5, type = 'spark') {
         return this.systems.juice.createParticles(x, y, color, count, angle, spread, type);
     }
 
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {string} color
+     * @param {number} [count]
+     * @param {number | null} [angle]
+     * @param {number} [spread]
+     */
     createDebris(x, y, color, count = 4, angle = null, spread = 1.0) {
         return this.systems.juice.createDebris(x, y, color, count, angle, spread);
     }
 
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {string} color
+     * @param {number} [dirY]
+     */
     createCrystalChunk(x, y, color, dirY = -1) {
         return this.systems.juice.createCrystalChunk(x, y, color, dirY);
     }
 
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {string} color
+     */
     createTrailParticle(x, y, color) {
         return this.systems.juice.createTrailParticle(x, y, color);
     }
 
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {string} color
+     */
     createShockwave(x, y, color) {
         return this.systems.juice.createShockwave(x, y, color);
     }
 
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {string} text
+     * @param {string} color
+     * @param {number} [scale]
+     */
     createFloatingText(x, y, text, color, scale = 1.5) {
         return this.systems.juice.createFloatingText(x, y, text, color, scale);
     }
@@ -971,73 +775,11 @@ export class Game {
     }
 
     triggerLevelUp() {
-        SoundManager.levelUp();
-        const m = this.state.motionScale;
-
-        if (m >= 1) {
-            this.state.targetTimeScale = 0.05;
-            this.state.slowMoTimer = 2000;
-        }
-
-        this.state.shake = 30 * m;
-        this.state.impactFlash = 0.8 * m;
-        this.state.impactFlashColor = '#FFD700';
-
-        const label = this.progression.isEndless() ? 'LEVEL UP!' : 'LEVEL COMPLETE!';
-        this.createFloatingText(this.renderer.width / 2, this.renderer.height / 2, label, '#FFD700', 3.0);
-
-        // Shockwave
-        this.createShockwave(this.renderer.width / 2, this.renderer.height / 2, '#FFD700');
-
-        // Particles (Confetti)
-        for (let i = 0; i < 50; i++) {
-            const x = this.renderer.width / 2;
-            const y = this.renderer.height / 2;
-            const colorCount = this.progression.getSpawnConfig().colorCount;
-            const palette = this.state.colorPalette || DEFAULT_PALETTE;
-            const color = palette[Math.floor(Math.random() * colorCount)].hex;
-            this.state.particles.push(this.particlePool.acquire(x, y, color));
-        }
-
-        // Juice: All crystals jump
-        this.state.crystals.forEach(c => {
-             c.velScaleY += 0.5;
-        });
+        return this.systems.levels.triggerLevelUp();
     }
 
     handleLevelComplete() {
-        if (this.progression.transitioning) return;
-        this.systems.achievements.onLevelComplete({
-            endless: this.progression.isEndless(),
-            mismatches: this.progression.levelMismatches,
-        });
-        this.progression.startTransition(2500);
-        this.triggerLevelUp();
-
-        setTimeout(() => {
-            if (this.progression.hasNextLevel()) {
-                this.progression.advanceLevel();
-                this.progression.transitioning = false;
-                this.beginCurrentLevel();
-                return;
-            }
-
-            this.progression.campaignComplete = true;
-            this.progression.transitioning = false;
-            this.state.active = false;
-            SoundManager.stopSession();
-            this.save.recordGameEnd({
-                score: this.state.score,
-                combo: this._sessionBestCombo || 0,
-                playTimeMs: this.state.gameClockMs,
-            });
-            this.showGameOverStats();
-            if (this.ui.gameOverTitle) {
-                this.ui.gameOverTitle.textContent = 'CAMPAIGN COMPLETE!';
-            }
-            this.ui.finalScore.innerText = String(this.state.score);
-            this.ui.gameOver.classList.remove('hidden');
-        }, 2500);
+        return this.systems.levels.handleLevelComplete();
     }
 
     showGameOverStats() {
@@ -1045,39 +787,12 @@ export class Game {
         this.dailyUi.showGameOver();
     }
 
-    /**
-     * The daily target was reached. The run keeps going so the score can climb; this only
-     * celebrates and marks the run as cleared.
-     */
     handleChallengeCleared() {
-        const challenge = this.progression.challenge;
-        if (!challenge || this.progression.challengeCleared) return;
-        this.progression.challengeCleared = true;
-        this.replay.recorder.onMilestone(this, { kind: 'dailyCleared', score: this.state.score });
-
-        SoundManager.levelUp();
-        const m = this.state.motionScale;
-        const cx = this.renderer.width / 2;
-        const cy = this.renderer.height / 2;
-        this.state.shake = Math.max(this.state.shake, 20 * m);
-        this.state.impactFlash = 0.6 * m;
-        this.state.impactFlashColor = '#FFD700';
-        this.createFloatingText(cx, cy, 'DAILY CLEARED!', '#FFD700', 3.0);
-        this.createShockwave(cx, cy, '#FFD700');
-        this.updateUI();
+        return this.systems.levels.handleChallengeCleared();
     }
 
-    /**
-     * Daily game over: store today's personal best. Replays never write records.
-     */
     finishDailyRun() {
-        const challenge = this.progression.challenge;
-        if (!challenge || !this.progression.isDaily() || !this._sessionIsLive) return;
-        const { record, newBest } = this.save.recordDailyResult(challenge.dailyKey, challenge.definition.id, {
-            score: this.state.score,
-            cleared: this.progression.challengeCleared,
-        });
-        this.dailyUi.setLastResult({ record, newBest, score: this.state.score });
+        return this.systems.scoring.finishDailyRun();
     }
 
     /** @param {number} dt */
@@ -1092,29 +807,6 @@ export class Game {
 
     updateUI() {
         return this.systems.loop.updateUI();
-    }
-
-    /** @type {import('./types.js').SporeScoreCallback} */
-    _onSporeScore(points, isMatch, x, y, color) {
-        if (isMatch) {
-            const lane = Math.min(
-                Math.max(0, Math.floor(x / Math.max(1, this.renderer.laneWidth))),
-                GAME_CONFIG.lanes - 1
-            );
-            this.replay.recorder.onMilestone(this, {
-                kind: 'match',
-                lane,
-                score: this.state.score,
-            });
-            if (this.boss.isActive()) {
-                const dmg = this.boss.onMatch(lane, true);
-                if (dmg > 0) {
-                    this.createFloatingText(x, y - 30, 'HIT!', this.boss.definition?.colors?.vulnerable || '#44FFAA', 1.8);
-                    this.state.shake = Math.max(this.state.shake, 12 * this.state.motionScale);
-                }
-            }
-        }
-        return this.systems.combo.handleSporeScore(points, isMatch, x, y, color);
     }
 
     getQualityScale() {

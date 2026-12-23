@@ -3,15 +3,14 @@ import { Canvas2DPostFxBackend } from './postfx/Canvas2DPostFxBackend.js';
 import { WebGL2PostFxBackend } from './postfx/WebGL2PostFxBackend.js';
 import { buildPostFxUniforms } from './postfx/PostFxUniforms.js';
 import { resolveDisplayBackend } from './canvasContext.js';
-/** @import { RendererHost } from './RendererHost.js' */
-/** @import { GameState, Launcher, RenderQualityProfile } from '../types.js' */
+/** @import { DustParticle, Launcher, RenderContext, RenderQualityProfile, RenderState, ShaftDustMote } from '../types.js' */
 /** @import { PostFxUniforms } from './postfx/PostFxUniforms.js' */
 /** @import { DisplayBackendId, DisplayDecision } from './canvasContext.js' */
 
 /** @typedef {DisplayBackendId} PostFxBackendId */
 
 export class PostEffectsRenderer {
-    /** @param {RendererHost} host */
+    /** @param {RenderContext} host */
     constructor(host) {
         this.host = host;
         this._canvas2d = new Canvas2DPostFxBackend(host);
@@ -39,7 +38,7 @@ export class PostEffectsRenderer {
 
     /**
      * @param {RenderQualityProfile} profile
-     * @param {GameState} gameState
+     * @param {RenderState} gameState
      * @returns {{ wantsWebGL: boolean, forceCanvas2D: boolean, forceWebGL2: boolean, allowFallback: boolean }}
      */
     _backendIntent(profile, gameState) {
@@ -53,7 +52,7 @@ export class PostEffectsRenderer {
 
     /**
      * @param {RenderQualityProfile} profile
-     * @param {GameState} gameState
+     * @param {RenderState} gameState
      * @returns {boolean}
      */
     usesWebGL(profile, gameState) {
@@ -65,7 +64,7 @@ export class PostEffectsRenderer {
      * (a labelled fallback with opt-in, otherwise a blocked frame) without implying the
      * display canvas should be rebound — see `syncBackend()`.
      * @param {RenderQualityProfile} profile
-     * @param {GameState} gameState
+     * @param {RenderState} gameState
      * @returns {DisplayDecision}
      */
     resolveBackend(profile, gameState) {
@@ -82,7 +81,7 @@ export class PostEffectsRenderer {
 
     /**
      * @param {RenderQualityProfile} profile
-     * @param {GameState} gameState
+     * @param {RenderState} gameState
      */
     syncBackend(profile, gameState) {
         const { wantsWebGL, forceCanvas2D, forceWebGL2 } = this._backendIntent(profile, gameState);
@@ -128,7 +127,7 @@ export class PostEffectsRenderer {
         // skipping explicit cleanup is both safe and necessary; a never-lost context still
         // gets torn down properly to avoid leaking GPU resources.
         if (!this.host.postFxGlRestored) {
-            this._webgl.dispose();
+            this._webgl?.dispose();
         }
         this._webgl = null;
     }
@@ -143,7 +142,7 @@ export class PostEffectsRenderer {
     }
 
     /**
-     * @param {GameState} gameState
+     * @param {RenderState} gameState
      * @param {RenderQualityProfile} profile
      * @param {Launcher | null | undefined} launcher
      * @param {number} timestamp
@@ -207,6 +206,12 @@ export class PostEffectsRenderer {
         }
     }
 
+    /**
+     * @param {RenderState} gameState
+     * @param {Launcher | null} launcher
+     * @param {RenderQualityProfile} profile
+     * @param {number} timestamp
+     */
     drawLighting(gameState, launcher, profile, timestamp) {
         const ctx = this.host.ctx;
         if (!ctx) return;
@@ -215,6 +220,13 @@ export class PostEffectsRenderer {
         const time = timestamp / 1000;
 
         const lightRadiusScale = this.host.lightRadiusScale;
+        /**
+         * @param {number} x
+         * @param {number} y
+         * @param {string} color
+         * @param {number} radius
+         * @param {number} [intensity]
+         */
         const drawLight = (x, y, color, radius, intensity = 1.0) => {
             radius *= lightRadiusScale;
             const bucketRadius = Math.floor(radius / 25) * 25 + 25;
@@ -320,6 +332,10 @@ export class PostEffectsRenderer {
         ctx.globalCompositeOperation = 'source-over';
     }
 
+    /**
+     * @param {DustParticle[]} particles
+     * @param {number} [maxCount]
+     */
     drawDust(particles, maxCount = 100) {
         const ctx = this.host.ctx;
         if (!ctx || !particles) return;
@@ -357,6 +373,11 @@ export class PostEffectsRenderer {
         ctx.fillStyle = prevFillStyle;
     }
 
+    /**
+     * @param {RenderState} gameState
+     * @param {RenderQualityProfile} profile
+     * @param {number} timestamp
+     */
     drawVolumetricFog(gameState, profile, timestamp) {
         const ctx = this.host.ctx;
         if (!ctx) return;
@@ -417,6 +438,14 @@ export class PostEffectsRenderer {
         ctx.fillStyle = prevFillStyle;
     }
 
+    /**
+     * @param {number} r
+     * @param {number} g
+     * @param {number} b
+     * @param {number} shaftH
+     * @param {CanvasRenderingContext2D} ctx
+     * @returns {CanvasGradient}
+     */
     _getShaftColorGradient(r, g, b, shaftH, ctx) {
         if (this.host._shaftGradCacheH !== shaftH) {
             this.host._shaftGradCache.clear();
@@ -434,11 +463,15 @@ export class PostEffectsRenderer {
         return grad;
     }
 
+    /**
+     * @returns {ShaftDustMote[]}
+     */
     _ensureShaftDustMotes() {
-        if (this.host._shaftDustMotes) return;
-        this.host._shaftDustMotes = [];
+        if (this.host._shaftDustMotes) return this.host._shaftDustMotes;
+        /** @type {ShaftDustMote[]} */
+        const motes = [];
         for (let i = 0; i < 14; i++) {
-            this.host._shaftDustMotes.push({
+            motes.push({
                 nx: 0.12 + (i * 0.063) % 0.76,
                 ny: (i * 0.11 + 0.05) % 0.88,
                 phase: i * 1.73,
@@ -446,12 +479,27 @@ export class PostEffectsRenderer {
                 drift: 0.25 + (i % 5) * 0.12,
             });
         }
+        this.host._shaftDustMotes = motes;
+        return motes;
     }
 
+    /**
+     * @param {number} sx
+     * @param {number} topW
+     * @param {number} botW
+     * @param {number} shaftH
+     * @param {number} angOff
+     * @param {number} time
+     * @param {number} opacity
+     * @param {number} r
+     * @param {number} g
+     * @param {number} b
+     * @param {CanvasRenderingContext2D} ctx
+     */
     _drawShaftDustMotes(sx, topW, botW, shaftH, angOff, time, opacity, r, g, b, ctx) {
-        this._ensureShaftDustMotes();
+        const motes = this._ensureShaftDustMotes();
         const prevFill = ctx.fillStyle;
-        for (const m of this.host._shaftDustMotes) {
+        for (const m of motes) {
             const ny = (m.ny + Math.sin(time * m.drift + m.phase) * 0.018) % 1;
             const y = ny * shaftH;
             const widthAtY = topW + (botW - topW) * ny;
@@ -468,7 +516,7 @@ export class PostEffectsRenderer {
     }
 
   /**
-   * @param {GameState} gameState
+   * @param {RenderState} gameState
    * @param {Launcher | null | undefined} launcher
    * @param {number} [timestamp]
    * @param {RenderQualityProfile} [profile]
@@ -561,7 +609,7 @@ export class PostEffectsRenderer {
     }
 
     /**
-     * @param {GameState} gameState
+     * @param {RenderState} gameState
      * @param {RenderQualityProfile} profile
      */
     drawBloom(gameState, profile) {
@@ -569,7 +617,7 @@ export class PostEffectsRenderer {
     }
 
     /**
-     * @param {GameState} gameState
+     * @param {RenderState} gameState
      * @param {number} timestamp
      */
     drawColorGrade(gameState, timestamp) {
@@ -577,7 +625,7 @@ export class PostEffectsRenderer {
     }
 
     /**
-     * @param {GameState} gameState
+     * @param {RenderState} gameState
      * @param {number} timestamp
      * @param {RenderQualityProfile} profile
      */
@@ -589,7 +637,7 @@ export class PostEffectsRenderer {
 
     /**
      * Canvas2D overlay pass after WebGL (scanlines, glitch, critical vignette).
-     * @param {GameState} gameState
+     * @param {RenderState} gameState
      * @param {number} timestamp
      * @param {RenderQualityProfile} profile
      * @param {CanvasRenderingContext2D | null | undefined} [targetCtx]

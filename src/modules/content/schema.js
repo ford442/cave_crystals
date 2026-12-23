@@ -104,8 +104,9 @@ export function checkValue(value, spec, path, errors) {
             if (spec.uniqueItems && new Set(value).size !== value.length) {
                 errors.push(`${path}: items must be unique`);
             }
-            if (spec.items) {
-                value.forEach((item, i) => checkValue(item, spec.items, `${path}[${i}]`, errors));
+            const itemSpec = spec.items;
+            if (itemSpec) {
+                value.forEach((item, i) => checkValue(item, itemSpec, `${path}[${i}]`, errors));
             }
             return;
         }

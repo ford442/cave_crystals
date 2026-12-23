@@ -32,6 +32,7 @@ import {
 } from './particleBatchCodec.js';
 import { logWasmFallbackOnce, logWasmInfo } from './WasmLogging.js';
 import { loadWasmBindings } from './wasmBridge.js';
+import { juiceRandom } from './JuiceRng.js';
 
 /** @typedef {Awaited<ReturnType<typeof loadWasmBindings>>} WasmBindings */
 
@@ -44,6 +45,7 @@ export class WasmManager {
         /** @type {WasmBindings | null} */
         this.exports = null;
         this.ready = false;
+        /** @type {Promise<boolean> | null} */
         this.loadPromise = null;
     }
 
@@ -66,7 +68,7 @@ export class WasmManager {
             this.ready = true;
 
             const MAX_UINT32 = 0xffffffff;
-            const seed = Math.floor(Math.random() * MAX_UINT32);
+            const seed = Math.floor(juiceRandom() * MAX_UINT32);
             this.setGameplaySeed(seed);
 
             logWasmInfo('WASM module loaded successfully');
@@ -182,6 +184,12 @@ export class WasmManager {
         return height1 + height2 >= maxHeight;
     }
 
+    /**
+     * @param {number} index
+     * @param {number} total
+     * @param {number} force
+     * @returns {number}
+     */
     getShatterVx(index, total, force) {
         const wasm = this.exports;
         if (this.ready && wasm) {
@@ -191,6 +199,12 @@ export class WasmManager {
         return Math.cos(angle) * force;
     }
 
+    /**
+     * @param {number} index
+     * @param {number} total
+     * @param {number} force
+     * @returns {number}
+     */
     getShatterVy(index, total, force) {
         const wasm = this.exports;
         if (this.ready && wasm) {
@@ -200,6 +214,11 @@ export class WasmManager {
         return Math.sin(angle) * force;
     }
 
+    /**
+     * @param {number} vy
+     * @param {number} damping
+     * @returns {number}
+     */
     getBounceVy(vy, damping) {
         const wasm = this.exports;
         if (this.ready && wasm) {
@@ -208,6 +227,14 @@ export class WasmManager {
         return jsGetBounceVy(vy, damping);
     }
 
+    /**
+     * @param {number} index
+     * @param {number} total
+     * @param {number} force
+     * @param {number} angle
+     * @param {number} spread
+     * @returns {number}
+     */
     getDirectionalVx(index, total, force, angle, spread) {
         const wasm = this.exports;
         if (this.ready && wasm) {
@@ -215,10 +242,18 @@ export class WasmManager {
         }
         const fraction = index / total;
         const offset = (fraction - 0.5) * spread;
-        const finalAngle = angle + offset + (Math.random() - 0.5) * 0.2;
+        const finalAngle = angle + offset + (juiceRandom() - 0.5) * 0.2;
         return Math.cos(finalAngle) * force;
     }
 
+    /**
+     * @param {number} index
+     * @param {number} total
+     * @param {number} force
+     * @param {number} angle
+     * @param {number} spread
+     * @returns {number}
+     */
     getDirectionalVy(index, total, force, angle, spread) {
         const wasm = this.exports;
         if (this.ready && wasm) {
@@ -226,10 +261,14 @@ export class WasmManager {
         }
         const fraction = index / total;
         const offset = (fraction - 0.5) * spread;
-        const finalAngle = angle + offset + (Math.random() - 0.5) * 0.2;
+        const finalAngle = angle + offset + (juiceRandom() - 0.5) * 0.2;
         return Math.sin(finalAngle) * force;
     }
 
+    /**
+     * @param {number} random
+     * @returns {number}
+     */
     getSmokeVx(random) {
         const wasm = this.exports;
         if (this.ready && wasm) {
@@ -238,6 +277,10 @@ export class WasmManager {
         return jsGetSmokeVx(random);
     }
 
+    /**
+     * @param {number} random
+     * @returns {number}
+     */
     getSmokeVy(random) {
         const wasm = this.exports;
         if (this.ready && wasm) {
@@ -246,6 +289,17 @@ export class WasmManager {
         return jsGetSmokeVy(random);
     }
 
+    /**
+     * @param {number} currVx
+     * @param {number} currVy
+     * @param {number} x
+     * @param {number} y
+     * @param {number} tx
+     * @param {number} ty
+     * @param {number} speed
+     * @param {number} agility
+     * @returns {number}
+     */
     calculateHomingVx(currVx, currVy, x, y, tx, ty, speed, agility) {
         const wasm = this.exports;
         if (this.ready && wasm) {
@@ -254,6 +308,17 @@ export class WasmManager {
         return jsCalculateHomingVx(currVx, currVy, x, y, tx, ty, speed, agility);
     }
 
+    /**
+     * @param {number} currVx
+     * @param {number} currVy
+     * @param {number} x
+     * @param {number} y
+     * @param {number} tx
+     * @param {number} ty
+     * @param {number} speed
+     * @param {number} agility
+     * @returns {number}
+     */
     calculateHomingVy(currVx, currVy, x, y, tx, ty, speed, agility) {
         const wasm = this.exports;
         if (this.ready && wasm) {
@@ -262,22 +327,36 @@ export class WasmManager {
         return jsCalculateHomingVy(currVx, currVy, x, y, tx, ty, speed, agility);
     }
 
+    /**
+     * @param {number} index
+     * @param {number} total
+     * @param {number} force
+     * @param {number} spiralFactor
+     * @returns {number}
+     */
     getSpiralVx(index, total, force, spiralFactor) {
         const wasm = this.exports;
         if (this.ready && wasm) {
             return wasm.getSpiralVx(index, total, force, spiralFactor);
         }
         const angle = (index / total) * Math.PI * 2;
-        return Math.cos(angle) * force + Math.sin(angle) * spiralFactor + (Math.random() - 0.5) * 0.3;
+        return Math.cos(angle) * force + Math.sin(angle) * spiralFactor + (juiceRandom() - 0.5) * 0.3;
     }
 
+    /**
+     * @param {number} index
+     * @param {number} total
+     * @param {number} force
+     * @param {number} spiralFactor
+     * @returns {number}
+     */
     getSpiralVy(index, total, force, spiralFactor) {
         const wasm = this.exports;
         if (this.ready && wasm) {
             return wasm.getSpiralVy(index, total, force, spiralFactor);
         }
         const angle = (index / total) * Math.PI * 2;
-        return Math.sin(angle) * force - Math.cos(angle) * spiralFactor + (Math.random() - 0.5) * 0.3;
+        return Math.sin(angle) * force - Math.cos(angle) * spiralFactor + (juiceRandom() - 0.5) * 0.3;
     }
 
     /**

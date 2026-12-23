@@ -14,6 +14,7 @@ import {
     integrateAmbientView,
     jsIntegrateDustBatch,
 } from '../modules/particleBatchCodec.js';
+import { juiceRandom } from '../modules/JuiceRng.js';
 
 /** @typedef {import('../modules/types.js').WasmBindings} WasmBindings */
 
@@ -24,9 +25,10 @@ let wasmReady = false;
 async function ensureWasm() {
     if (wasmReady) return wasm;
     try {
-        wasm = await loadWasmBindings();
+        const bindings = await loadWasmBindings();
+        wasm = bindings;
         const MAX_UINT32 = 0xffffffff;
-        wasm.setSeed(Math.floor(Math.random() * MAX_UINT32));
+        bindings.setSeed(Math.floor(juiceRandom() * MAX_UINT32));
         wasmReady = true;
         return wasm;
     } catch {

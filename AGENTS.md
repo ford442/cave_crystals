@@ -34,10 +34,16 @@ The project emphasizes "game juice" — extensive screen shake, chromatic aberra
 │   ├── assets/
 │   │   └── background.png
 │   ├── modules/
-│   │   ├── Game.js           # Core game loop, state, input, scoring, juice
+│   │   ├── Game.js           # State, input, session start; delegates the rest to systems/
 │   │   ├── Renderer.js       # Canvas 2D rendering, lighting, post-processing (~1233 lines)
-│   │   ├── Entities.js       # Crystal, Spore, Particle, TrailParticle, Shockwave,
-│   │   │                       FloatingText, Launcher, SoulParticle, DustParticle, ParticlePool
+│   │   ├── Entities.js       # Barrel for entities/ (import entities from here)
+│   │   ├── entities/         # One class per file: Crystal, Spore, Particle, TrailParticle, ParticlePool,
+│   │   │                       Shockwave, EnergyRing, FloatingText, Launcher, SoulParticle, DustParticle
+│   │   ├── systems/          # registerSystems + GameLoop, SpawnSystem, LevelSystem, ScoringSystem,
+│   │   │                       PowerUpSystem, EncounterSystem, ComboSystem, CollisionSystem, JuiceSystem, …
+│   │   ├── renderers/        # Composed renderers; all take a RenderContext and a RenderState
+│   │   ├── GameplayRng.js    # Tier-1 seeded RNG: anything that affects score, spawns or win/loss
+│   │   ├── JuiceRng.js       # Tier-2 juiceRandom(): visual/audio fluff only
 │   │   ├── Audio.js          # SoundManager (Web Audio API)
 │   │   ├── WasmManager.js    # WASM loader with JS fallbacks for every export
 │   │   ├── Background.js     # DOM image background
@@ -84,13 +90,13 @@ Production build (compiles release WASM only, then Vite bundles to `dist/`):
 npm run build
 ```
 
-Type-check JavaScript sources (`checkJs`). This runs two passes: `tsc --noEmit` against `tsconfig.json` (the floor for every file), then `scripts/typecheck-strict.mjs` against `tsconfig.strict.json` (full `strict`, enforced per file as a ratchet):
+Type-check JavaScript sources (`checkJs`). This runs two passes: `tsc --noEmit` against `tsconfig.json` (the floor for every file), then `scripts/typecheck-strict.mjs` against `tsconfig.strict.json` (full `strict`, for every file):
 
 ```bash
 npm run typecheck
 ```
 
-There are no `@ts-nocheck` opt-outs under `src/`; don't add one. `tsconfig.strict.json` makes every file under `src/` strict-clean (`noImplicitAny`, `strictNullChecks`, …) **except** the legacy files listed in its `legacyStrictErrors` ceilings. New files are strict by default. A legacy file may not exceed its ceiling, and when you fix errors in one you must lower its number (delete the entry at 0); the check fails in both directions so gains stick. To see a file's strict errors: `npx tsc -p tsconfig.strict.json --pretty false | grep <file>`.
+There are no `@ts-nocheck` opt-outs under `src/`; don't add one. Every file under `src/` is strict-clean (`noImplicitAny`, `strictNullChecks`, …), so any new strict error fails the check. `tsconfig.strict.json` still has a `legacyStrictErrors` table of per-file ceilings from the burn-down; it is empty now, so don't add entries. To see a file's strict errors: `npx tsc -p tsconfig.strict.json --pretty false | grep <file>`.
 
 Preview production build locally:
 
@@ -146,11 +152,12 @@ See `docs/WASM.md` for what belongs in WASM vs JavaScript.
 - **Game state**: The `Game` class holds a single `this.state` object with arrays for `crystals`, `spores`, `particles`, `shockwaves`, `floatingTexts`, `soulParticles`, `dustParticles`, etc.
 - **Game loop**: Uses `requestAnimationFrame` with delta-time via `timeScale` for slow-motion effects.
 - **Juice comments**: Visual/audio polish code is often marked with `// JUICE:` comments (e.g., `// JUICE: Recoil Screen Kick`).
-- **Object pooling**: High-frequency particles use `ParticlePool` (defined in `Entities.js`) to reduce GC pressure. The game maintains a `particlePool` (for `Particle`) and a `trailPool` (for `TrailParticle`).
+- **Object pooling**: High-frequency particles use `ParticlePool` (defined in `entities/ParticlePool.js`) to reduce GC pressure. The game maintains a `particlePool` (for `Particle`) and a `trailPool` (for `TrailParticle`).
 - **WASM integration**: `wasmBridge.js` lazy-loads ASC-generated `build/release.js` bindings; `WasmManager.js` wraps every export with a JavaScript fallback. If WASM fails to load or a call throws, the game continues using the JS implementation.
 - **Audio**: `SoundManager` is a plain object (not a class) with methods like `shoot()`, `match()`, `mismatch()`. It lazily initializes an `AudioContext` on first user interaction.
+- **Randomness**: Never call `Math.random` directly in `src/`. Gameplay draws use `GameplayRng.js`; visual/audio fluff uses `juiceRandom()` from `JuiceRng.js`. Both files are the only ones that touch `Math.random`. See `docs/DETERMINISM.md`.
 - **Colors**: Defined in `Constants.js` as an array of 5 colors with `name`, `hex`, and `glow` properties.
-- **Types**: Shared JSDoc contracts live in `src/modules/types.js`; pull them in with `/** @import { GameSettings } from './types.js' */` rather than redefining a shape. Persisted data has a validated type and a raw one: `GameSettings`/`SaveData`/`GameStats` are what the game uses, and `RawGameSettings`/`RawSaveData` are what `normalizeSettings`/`normalizeSave` accept from localStorage, old saves or DOM controls. Other contracts: `InputPollResult` (what `InputManager#poll` and `ReplayPlayer#poll` return), `TutorialStep`, and the audio set (`AudioSettingsData`, `AudioSessionState`, `AudioBuses`, `AudioChannel`). `src/global.d.ts` is type-checked, so a bad type reference there fails the build instead of quietly becoming `any`.
+- **Types**: Shared JSDoc contracts live in `src/modules/types.js`; pull them in with `/** @import { GameSettings } from './types.js' */` rather than redefining a shape. Persisted data has a validated type and a raw one: `GameSettings`/`SaveData`/`GameStats` are what the game uses, and `RawGameSettings`/`RawSaveData` are what `normalizeSettings`/`normalizeSave` accept from localStorage, old saves or DOM controls. Renderers are typed against two views: `RenderContext` (the `RendererHost` as it is guaranteed to be during a frame, so `ctx` and the sub-renderers are non-null; get one from `RendererHost#asRenderContext`) and `RenderState` (the slice of `GameState` a renderer may read, so add a field there before reading it). Other contracts: `InputPollResult` (what `InputManager#poll` and `ReplayPlayer#poll` return), `TutorialStep`, and the audio set (`AudioSettingsData`, `AudioSessionState`, `AudioBuses`, `AudioChannel`). `src/global.d.ts` is type-checked, so a bad type reference there fails the build instead of quietly becoming `any`.
 
 ## WASM Development Notes
 
@@ -495,8 +502,8 @@ Visual-only particle integration (trail, dust, aura/ember) can run on a **Dedica
 
 - **Add a level, arc, power-up variant, hazard, boss or daily challenge**: edit `src/data/*.json`. No code is needed if you reuse an existing effect or hazard kind. Content is validated when it loads, and `npm run test:content` reports every problem with its path. See [`docs/CONTENT.md`](docs/CONTENT.md).
 - **Add a new color**: Update `COLORS` in `src/modules/Constants.js`. Ensure `GAME_CONFIG.lanes` and renderer logic handle the palette size.
-- **Add a new particle type**: Add the class/type in `src/modules/Entities.js`, update the particle update/render logic in `Game.js` and `Renderer.js`. If it spawns frequently, consider adding it to the `ParticlePool` in `Game.js`.
-- **Add a new WASM function**: Write it in the appropriate `src/assembly/*.ts` file, re-export from `index.ts`, add a wrapper + JS fallback in `WasmManager.js`, add the name to `WASM_MANAGER_WASM_EXPORTS`, then call it from `Game.js` or `Entities.js`.
+- **Add a new particle type**: Add the class in `src/modules/entities/` and export it from `src/modules/Entities.js`, update the particle update/render logic in `Game.js` and `Renderer.js`. If it spawns frequently, consider adding it to the `ParticlePool` in `Game.js`.
+- **Add a new WASM function**: Write it in the appropriate `src/assembly/*.ts` file, re-export from `index.ts`, add a wrapper + JS fallback in `WasmManager.js`, add the name to `WASM_MANAGER_WASM_EXPORTS`, then call it from a system or an entity.
 - **Add a new sound**: Add a method to `SoundManager` in `src/modules/Audio.js` using oscillators and gains.
 - **Add a verification test**: Create a new `verify_*.py` file in `verification/` using the `DistServer` helper from `server.py` and the fixed-step helpers from `fixed_step.py` (see `verify_juice.py`). It is picked up by `npm run verify:visual:all`. To gate visual regressions, add the script and screenshot mapping to `visual_manifest.py`, then run `npm run verify:visual:update` (it double-captures and refuses unstable scenes).
 

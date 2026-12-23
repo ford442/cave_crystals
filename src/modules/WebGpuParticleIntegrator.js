@@ -238,7 +238,9 @@ export class WebGpuParticleIntegrator {
     }
 
     isExplicitlyDisabled() {
-        const root = typeof globalThis !== 'undefined' ? globalThis : undefined;
+        const root = /** @type {{ __PARTICLE_WEBGPU__?: boolean } | undefined} */ (
+            typeof globalThis !== 'undefined' ? globalThis : undefined
+        );
         return !!(root && root.__PARTICLE_WEBGPU__ === false);
     }
 
@@ -384,8 +386,8 @@ export class WebGpuParticleIntegrator {
             trailCount,
             ambientBatch: payload.ambientBatch,
             ambientCount,
-            trailBuffer: null,
-            ambientBuffer: null,
+            trailBuffer: /** @type {Float32Array | null} */ (null),
+            ambientBuffer: /** @type {Float32Array | null} */ (null),
         };
         this._pendingApply = pending;
 
