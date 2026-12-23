@@ -10,7 +10,7 @@ The project emphasizes "game juice" — extensive screen shake, chromatic aberra
 ## Technology Stack
 
 - **Frontend**: Vanilla ES6 modules, HTML5 Canvas 2D, CSS3
-- **Build Tool**: Vite v5.0.0 (bundles JS/CSS, copies assets, handles WASM imports)
+- **Build Tool**: Vite 7, on Node `^20.19.0 || >=22.12.0` (bundles JS/CSS, copies assets, handles WASM imports)
 - **WebAssembly**: AssemblyScript v0.28.9 compiled to `.wasm`
 - **Audio**: Web Audio API (all sound effects synthesized in real time; no audio files)
 - **Background**: Static PNG image (`src/assets/background.png`) inserted as a DOM `<img>` behind the canvas
@@ -129,11 +129,12 @@ See `docs/WASM.md` for what belongs in WASM vs JavaScript.
 
 - `asconfig.json` defines two AssemblyScript targets:
   - **debug** → `build/debug.wasm` + `build/debug.wat` (source maps enabled)
-  - **release** → `build/release.wasm` + `build/release.wat` (optimizeLevel 3)
+  - **release** → `build/release.wasm` + `build/release.wat` (optimizeLevel 3, shrinkLevel 1, `noAssert`, no source map)
+  - Both use `runtime: "stub"` (no GC; allocate only at module top level) and explicitly enable `simd`, `bulk-memory` and `nontrapping-f2i`
 - `vite.config.js` sets:
   - `base: './'` for relative paths
   - `assetsInlineLimit: 0` so WASM files are **not** inlined
-  - `server.fs.allow: ['..']` to allow serving ASC output from `build/` during dev
+  - `server.fs.allow` limited to `index.html`, `src/`, `build/` (ASC output) and `node_modules/`; add to it if the dev server must read a new top-level path
   - `ASC_WATCH=1` (`npm run dev:watch`) enables `assemblyscriptWatchPlugin` for automatic release WASM rebuilds
 - `package.json` sets `"type": "module"` so Node loads `vite.config.js` and `eslint.config.js` as native ESM (avoids Vite's deprecated CJS Node API warning).
 - The `.gitignore` excludes `node_modules/`, `dist/`, `build/`, `.DS_Store`, `*.wasm`, and `*.wat`.
@@ -412,11 +413,13 @@ All canvas contexts are created in `src/modules/renderers/RendererHost.js` via p
 
 | Canvas | Preset | Attributes | Why |
 |--------|--------|------------|-----|
-| Main (`#gameCanvas`) | `MAIN_CANVAS_CONTEXT` or **WebGL2** (high post-FX) | `alpha: false`, `desynchronized: true` (2D only) | Opaque framebuffer; at high quality with WebGL2, `#gameCanvas` becomes the GPU present target and scene drawing moves to `_sceneCanvas`. |
+| Main (`#gameCanvas`) | `MAIN_CANVAS_CONTEXT` or `WEBGL2_DISPLAY_CONTEXT` (high post-FX) | `alpha: false`, `desynchronized: true` (both) | Opaque framebuffer; at high quality with WebGL2, `#gameCanvas` becomes the GPU present target and scene drawing moves to `_sceneCanvas`. |
 | Overlay (`#postOverlayCanvas`) | `OFFSCREEN_FX_CONTEXT` | `alpha: true` | WebGL-only: light shafts, scanlines, glitch, impact flash composited above the GPU output. Hidden when Canvas2D backend is active. |
 | Bloom (`_bloomCanvas`) | `OFFSCREEN_FX_CONTEXT` | `alpha: true`, `willReadFrequently: false` | Quarter-res additive glow; cleared areas must stay transparent. GPU draw-only, no readback. |
 | Grain (`_grainCanvas`) | `GRAIN_BUFFER_CONTEXT` | `alpha: true`, `willReadFrequently: true` | **Exception:** refreshed via `createImageData` + `putImageData` (CPU write path), not `getImageData`. |
 | Scanline (`scanlineCanvas`) | `OFFSCREEN_FX_CONTEXT` | `alpha: true`, `willReadFrequently: false` | 1×4 stripe tile with transparent gaps; drawn once as a pattern. |
+
+**WebGL2 display attributes:** also `antialias`/`depth`/`stencil: false`, `powerPreference: 'high-performance'`, and `preserveDrawingBuffer: true` (without it Chrome can flicker a desynchronized WebGL canvas; for the same reason the final pass doesn't clear). `createWebGL2Context()` is used by both the display bind and the probes: it asks with `failIfMajorPerformanceCaveat: true` first, then accepts a slow context and reports the caveat, which marks the GPU as software. After a bind, `probeGpuRenderer()` describes the real display context.
 
 **Desynchronized fallback:** `createCanvas2DContext()` retries without `desynchronized` if the first `getContext` returns `null`. `RendererHost._desynchronizedActive` records the effective value; the dev perf overlay shows `Canvas desync: ON|OFF`.
 
