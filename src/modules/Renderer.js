@@ -4,6 +4,7 @@ import { resolveParticleStride, resolveRenderScale } from './RendererConstants.j
 import { DEFAULT_PALETTE } from './ColorPalettes.js';
 import { RendererHost } from './renderers/RendererHost.js';
 import { CrystalRenderer } from './renderers/CrystalRenderer.js';
+import { drawCrystalKind } from './renderers/CrystalKindOverlay.js';
 import { CaveRenderer } from './renderers/CaveRenderer.js';
 import { PostEffectsRenderer } from './renderers/PostEffectsRenderer.js';
 import { HudEffectsRenderer } from './renderers/HudEffectsRenderer.js';
@@ -247,12 +248,14 @@ export class Renderer {
                     host.ctx.globalCompositeOperation = 'source-over';
                 }
                 this.classic.drawCrystal(c, null, timestamp, distortion.x, distortion.y);
+                drawCrystalKind(crystal.host, c, distortion.x, distortion.y);
                 continue;
             }
             crystal.drawComplexCrystal(
                 c, null, particleCount, profile, timestamp, launcher, gameState.spores,
                 distortion.x, distortion.y
             );
+            drawCrystalKind(crystal.host, c, distortion.x, distortion.y);
         }
 
         if (launcher) {

@@ -1,7 +1,9 @@
 // @ts-check
-/** @import { CollisionResult, Crystal, Spore } from '../types.js' */
+/** @import { CollisionResult, Crystal, CrystalHitEvent, Spore } from '../types.js' */
 
 import { COLORS, GAME_CONFIG } from '../Constants.js';
+import { CONTENT } from '../content/ContentRegistry.js';
+import { applySpecialHit } from '../CrystalKinds.js';
 import { next as gameplayRandom } from '../GameplayRng.js';
 import { resolveCollisionResult } from '../PowerUpEffects.js';
 import { wasmManager } from '../WasmManager.js';
@@ -22,6 +24,7 @@ import { wasmManager } from '../WasmManager.js';
  * @property {import('../types.js').CreateShockwaveCallback} [createShockwave]
  * @property {import('../types.js').CreateDebrisCallback} [createDebris]
  * @property {import('../types.js').CreateChunkCallback} [createChunk]
+ * @property {(event: CrystalHitEvent) => void} [onCrystalEvent] Special-crystal hits.
  */
 
 /**
@@ -63,25 +66,79 @@ export function evaluateCrystalPressure(crystal, opposite, canvasHeight) {
     return evaluateLanePressure(crystal.height, opposite.height, canvasHeight);
 }
 
+/** Points for a match that finishes a crystal off; partial hits use the kind's tuning. */
+const MATCH_POINTS = 10;
+
 /**
+ * Change a crystal's height and color for one hit.
  * @param {typeof wasmManager} wasm
  * @param {Crystal} crystal
- * @param {boolean} isMatch
+ * @param {import('../CrystalKinds.js').HitOutcome} outcome
  * @param {number} colorCount
  * @param {() => number} rng
  */
-function applyCrystalHit(wasm, crystal, isMatch, colorCount, rng) {
-    if (isMatch) {
+function applyCrystalHit(wasm, crystal, outcome, colorCount, rng) {
+    if (outcome === 'shrink' || outcome === 'split') {
         crystal.height = wasm.calculateMatchHeight(crystal.height, GAME_CONFIG.matchShrink, 10);
         crystal.flash = 1;
         crystal.matchFlash = 1.0;
         crystal.velScaleY -= 0.3;
         crystal.velScaleX += 0.2;
         crystal.colorIdx = Math.floor(rng() * colorCount);
+    } else if (outcome === 'crack' || outcome === 'facet') {
+        crystal.flash = 1;
+        crystal.velScaleY -= 0.15;
+        crystal.velScaleX += 0.1;
     } else {
-        crystal.height = wasm.calculatePenaltyHeight(crystal.height, GAME_CONFIG.penaltyGrowth);
+        const growth = outcome === 'feed' ? CONTENT.crystalKinds.void.growth : GAME_CONFIG.penaltyGrowth;
+        crystal.height = wasm.calculatePenaltyHeight(crystal.height, growth);
         crystal.velScaleY += 0.1;
         crystal.velScaleX -= 0.1;
+    }
+}
+
+/**
+ * @param {Spore} spore
+ * @param {Crystal} crystal
+ * @param {boolean} isMatch Color match as the geometry check reported it (normal crystals).
+ * @param {number} canvasHeight
+ * @param {SporeCollisionCallbacks} callbacks
+ * @param {typeof wasmManager} wasm
+ * @param {number} colorCount
+ * @param {() => number} rng
+ */
+function resolveHit(spore, crystal, isMatch, canvasHeight, callbacks, wasm, colorCount, rng) {
+    const isTop = crystal.type === 'top';
+    const tipY = () => (isTop ? crystal.height : canvasHeight - crystal.height);
+    const away = isTop ? Math.PI / 2 : -Math.PI / 2;
+    const colorBefore = crystal.colorIdx;
+    const kind = crystal.kind ?? 'normal';
+    const impactColor = spore.modifiers.rainbow
+        ? COLORS[colorBefore].hex
+        : COLORS[spore.colorIdx].hex;
+
+    const outcome = kind === 'normal'
+        ? (isMatch ? 'shrink' : 'penalty')
+        : applySpecialHit(crystal, spore.colorIdx, Boolean(spore.modifiers.rainbow));
+    applyCrystalHit(wasm, crystal, outcome, colorCount, rng);
+
+    if (outcome === 'shrink' || outcome === 'split') {
+        callbacks.createParticles(spore.x, tipY(), impactColor, 40, away, 1.2, 'shard');
+        if (callbacks.createDebris) callbacks.createDebris(spore.x, tipY(), impactColor, 4, away);
+        if (callbacks.createChunk) callbacks.createChunk(spore.x, tipY(), impactColor, isTop ? 1 : -1);
+        if (callbacks.createShockwave) callbacks.createShockwave(spore.x, tipY(), impactColor);
+        callbacks.score(MATCH_POINTS, true, spore.x, tipY(), impactColor);
+    } else if (outcome === 'crack' || outcome === 'facet') {
+        const points = CONTENT.crystalKinds[outcome === 'crack' ? 'armored' : 'prism'].partialPoints;
+        callbacks.createParticles(spore.x, tipY(), impactColor, 15, away, 1.5);
+        callbacks.score(points, true, spore.x, tipY(), impactColor, true);
+    } else {
+        callbacks.createParticles(spore.x, tipY(), '#777', 15, away, 2.0);
+        callbacks.score(0, false, spore.x, tipY(), '#555');
+    }
+
+    if (callbacks.onCrystalEvent && (outcome === 'split' || outcome === 'crack' || outcome === 'facet' || outcome === 'feed')) {
+        callbacks.onCrystalEvent({ type: outcome, crystal, colorIdx: colorBefore, x: spore.x, y: tipY() });
     }
 }
 
@@ -109,47 +166,14 @@ export function resolveSporeCrystalCollision(
     const rawCollision = wasm.checkCollisions(spore, topCry, botCry, canvasHeight);
     const collision = resolveCollisionResult(rawCollision, spore.modifiers);
 
-    let hitOccurred = false;
-
     if (collision.topHit) {
-        hitOccurred = true;
-        const impactColor = spore.modifiers.rainbow
-            ? COLORS[topCry.colorIdx].hex
-            : COLORS[spore.colorIdx].hex;
-        if (collision.topMatch) {
-            applyCrystalHit(wasm, topCry, true, colorCount, rng);
-            callbacks.createParticles(spore.x, topCry.height, impactColor, 40, Math.PI / 2, 1.2, 'shard');
-            if (callbacks.createDebris) callbacks.createDebris(spore.x, topCry.height, impactColor, 4, Math.PI / 2);
-            if (callbacks.createChunk) callbacks.createChunk(spore.x, topCry.height, impactColor, 1);
-            if (callbacks.createShockwave) callbacks.createShockwave(spore.x, topCry.height, impactColor);
-            callbacks.score(10, true, spore.x, topCry.height, impactColor);
-        } else {
-            applyCrystalHit(wasm, topCry, false, colorCount, rng);
-            callbacks.createParticles(spore.x, topCry.height, '#777', 15, Math.PI / 2, 2.0);
-            callbacks.score(0, false, spore.x, topCry.height, '#555');
-        }
+        resolveHit(spore, topCry, collision.topMatch, canvasHeight, callbacks, wasm, colorCount, rng);
     }
-
     if (collision.bottomHit) {
-        hitOccurred = true;
-        const impactColor = spore.modifiers.rainbow
-            ? COLORS[botCry.colorIdx].hex
-            : COLORS[spore.colorIdx].hex;
-        if (collision.bottomMatch) {
-            applyCrystalHit(wasm, botCry, true, colorCount, rng);
-            callbacks.createParticles(spore.x, canvasHeight - botCry.height, impactColor, 40, -Math.PI / 2, 1.2, 'shard');
-            if (callbacks.createDebris) callbacks.createDebris(spore.x, canvasHeight - botCry.height, impactColor, 4, -Math.PI / 2);
-            if (callbacks.createChunk) callbacks.createChunk(spore.x, canvasHeight - botCry.height, impactColor, -1);
-            if (callbacks.createShockwave) callbacks.createShockwave(spore.x, canvasHeight - botCry.height, impactColor);
-            callbacks.score(10, true, spore.x, canvasHeight - botCry.height, impactColor);
-        } else {
-            applyCrystalHit(wasm, botCry, false, colorCount, rng);
-            callbacks.createParticles(spore.x, canvasHeight - botCry.height, '#777', 15, -Math.PI / 2, 2.0);
-            callbacks.score(0, false, spore.x, canvasHeight - botCry.height, '#555');
-        }
+        resolveHit(spore, botCry, collision.bottomMatch, canvasHeight, callbacks, wasm, colorCount, rng);
     }
 
-    return { hitOccurred };
+    return { hitOccurred: collision.topHit || collision.bottomHit };
 }
 
 export class CollisionSystem {
@@ -158,6 +182,8 @@ export class CollisionSystem {
         this._colorCount = COLORS.length;
         /** @type {() => number} */
         this._rng = gameplayRandom;
+        /** @type {((event: CrystalHitEvent) => void) | undefined} */
+        this.onCrystalEvent = undefined;
     }
 
     /**
@@ -184,7 +210,7 @@ export class CollisionSystem {
             topCry,
             botCry,
             canvasHeight,
-            callbacks,
+            { ...callbacks, onCrystalEvent: this.onCrystalEvent },
             wasmManager,
             { colorCount: this._colorCount, rng: this._rng }
         );

@@ -5,6 +5,7 @@ import campaignData from '../../src/data/campaign.json' with { type: 'json' };
 import powerUpData from '../../src/data/powerups.json' with { type: 'json' };
 import bossData from '../../src/data/bosses.json' with { type: 'json' };
 import challengeData from '../../src/data/challenges.json' with { type: 'json' };
+import crystalData from '../../src/data/crystals.json' with { type: 'json' };
 import {
     validateContent,
     validateCampaign,
@@ -15,7 +16,13 @@ import {
 import { buildContentRegistry, CONTENT } from '../../src/modules/content/ContentRegistry.js';
 
 function freshBundle() {
-    return structuredClone({ campaign: campaignData, powerUps: powerUpData, bosses: bossData, challenges: challengeData });
+    return structuredClone({
+        campaign: campaignData,
+        powerUps: powerUpData,
+        bosses: bossData,
+        challenges: challengeData,
+        crystals: crystalData,
+    });
 }
 
 /**
@@ -44,11 +51,25 @@ describe('shipped content', () => {
         assert.deepEqual(validateContent(freshBundle()), []);
     });
 
-    it('loads two arcs and ten sequential levels', () => {
-        assert.equal(CONTENT.arcs.length, 2);
-        assert.deepEqual(CONTENT.levels.map(l => l.id), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    it('loads three arcs and sixteen sequential levels', () => {
+        assert.equal(CONTENT.arcs.length, 3);
+        assert.deepEqual(CONTENT.levels.map(l => l.id), Array.from({ length: 16 }, (_, i) => i + 1));
         assert.equal(CONTENT.arcIdByLevelId.get(5), 'awakening');
         assert.equal(CONTENT.arcIdByLevelId.get(6), 'fracture');
+        assert.equal(CONTENT.arcIdByLevelId.get(11), 'hollow_choir');
+    });
+
+    it('arc III uses every crystal kind and has two bosses built on them', () => {
+        const arc3 = CONTENT.arcs[2].levels;
+        const spawned = new Set(arc3.flatMap(l => Object.keys(l.spawnTable || {})));
+        assert.deepEqual([...spawned].sort(), ['armored', 'prism', 'splitter', 'void']);
+        const bosses = arc3.filter(l => l.bossId).map(l => CONTENT.bossesById.get(l.bossId));
+        assert.equal(bosses.length, 2);
+        for (const b of bosses) assert.ok(b.phases.every(p => p.crystals), `${b.id} phases should place crystals`);
+    });
+
+    it('keeps arcs I and II free of special crystals so existing replays stay byte-identical', () => {
+        for (const l of [...CONTENT.arcs[0].levels, ...CONTENT.arcs[1].levels]) assert.equal(l.spawnTable, undefined);
     });
 
     it('ends each arc with its boss', () => {
@@ -280,5 +301,39 @@ describe('daily challenge validation', () => {
         delete bundle.challenges;
         assert.deepEqual(validateContent(bundle), []);
         assert.equal(buildContentRegistry(bundle).challenges.length, 0);
+    });
+});
+
+describe('crystal kind validation', () => {
+    it('rejects unknown kinds, fractional counts and overfull spawn tables', () => {
+        expectError(b => { level(b, 11).spawnTable.glass = 1; }, /spawnTable\.glass: unknown crystal kind/);
+        expectError(b => { level(b, 11).spawnTable.armored = 1.5; }, /spawnTable\.armored: must be an integer/);
+        expectError(b => { level(b, 11).spawnTable.armored = 0; }, /spawnTable\.armored: must be >= 1/);
+        expectError(b => { level(b, 11).spawnTable = { armored: 12, prism: 1 }; }, /asks for 13 special crystals but the level only has 12/);
+    });
+
+    it('requires two colors for prism and void crystals', () => {
+        expectError(b => { level(b, 12).colorCount = 1; }, /prism crystals need a level with at least 2 colors/);
+        expectError(b => { level(b, 16).colorCount = 1; }, /boss phase 0 places void crystals/);
+    });
+
+    it('checks boss phase placements', () => {
+        expectError(b => { boss(b, 'iron_geode').phases[0].crystals.kind = 'normal'; }, /crystals\.kind: "normal" is not one of/);
+        expectError(b => { delete boss(b, 'iron_geode').phases[0].crystals.count; }, /crystals\.count: is required/);
+    });
+
+    it('requires complete tuning for every kind', () => {
+        expectError(b => { delete b.crystals.kinds.void; }, /crystals\.kinds\.void: is required/);
+        expectError(b => { delete b.crystals.kinds.splitter.childGrowth; }, /childGrowth: is required/);
+        expectError(b => { b.crystals.kinds.armored.hits = 0; }, /armored\.hits: must be >= 1/);
+        expectError(b => { b.crystals.kinds.prism.growth = 1; }, /prism\.growth: unknown field/);
+    });
+
+    it('validates the endless escalation schedule', () => {
+        const esc = b => b.campaign.endless.escalation;
+        expectError(b => { esc(b).kinds.pool.push('glass'); }, /"glass" is not one of/);
+        expectError(b => { delete esc(b).mutations.maxAlive; }, /maxAlive: is required/);
+        expectError(b => { esc(b).hazards.pool[2].lanes = [9]; }, /escalation\.hazards\.pool\[2\]\.lanes\[0\]: lane 9 is outside/);
+        expectError(b => { esc(b).kinds.firstWave = 1; }, /firstWave: must be >= 2/);
     });
 });

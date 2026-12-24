@@ -35,6 +35,7 @@ Each entry in the `bosses` array:
 | `vulnerableMs` | number | Window where matching vulnerable lanes deals boss damage |
 | `surgeGrowth` | number | Per-frame height added during surge |
 | `idleGrowth` | number | Slow growth during telegraph / vulnerable |
+| `crystals` | `{ kind, count }` | Optional. As the phase starts telegraphing, turns `count` crystals on the lanes it will leave vulnerable into a [special kind](CONTENT.md#special-crystals-crystalsjson). |
 
 ### Wiring a level
 
@@ -83,6 +84,6 @@ npm run build
 python3 verification/verify_boss_encounter.py
 ```
 
-Shipped bosses: `convergence` (Arc I finale, level 5) and `fractured_heart` (Arc II finale, level 10, five phases, with a tremor hazard running during the fight). `forceStartBoss(id)` jumps to whichever level declares that boss.
+Shipped bosses: `convergence` (Arc I finale, level 5), `fractured_heart` (Arc II finale, level 10, five phases, with a tremor hazard running during the fight), and in Arc III `iron_geode` (level 13, re-arms armored crystals each phase) and `void_choir` (level 16, cycles through all four kinds). `forceStartBoss(id)` jumps to whichever level declares that boss.
 
 The script calls `window.game.forceStartBoss('convergence')`, advances through intro → vulnerable, deals scripted damage, and asserts defeat + reward flow.

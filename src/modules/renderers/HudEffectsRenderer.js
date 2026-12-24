@@ -1,4 +1,5 @@
 
+import { wouldAdvance } from '../CrystalKinds.js';
 import { DEFAULT_PALETTE, drawColorShape } from '../ColorPalettes.js';
 /** @import { ChromaOverride, Launcher, RenderContext, RenderQualityProfile, RenderState, Spore } from '../types.js' */
 
@@ -151,7 +152,7 @@ export class HudEffectsRenderer {
     
         // Draw Laser Sight
         // Determine "Lock Status" based on if any crystal matches
-        const hasMatch = targets.some(c => c.colorIdx === nextColorIdx);
+        const hasMatch = targets.some(c => wouldAdvance(c, nextColorIdx));
     
         const prevLineWidth = this.host.ctx.lineWidth;
         const prevStrokeStyle = this.host.ctx.strokeStyle;
@@ -186,7 +187,7 @@ export class HudEffectsRenderer {
     
         // Draw Reticles on Targets
         targets.forEach(c => {
-            const isMatch = c.colorIdx === nextColorIdx;
+            const isMatch = wouldAdvance(c, nextColorIdx);
     
             // Calculate Crystal Tip Position
             const cX = beamX; // Assumes crystal is centered in lane
@@ -210,7 +211,7 @@ export class HudEffectsRenderer {
                  this.host.ctx.rotate(spin);
                  this.host.ctx.scale(scale, scale);
 
-                 const paletteCol = palette[c.colorIdx];
+                 const paletteCol = palette[nextColorIdx];
                  this.host.ctx.strokeStyle = paletteCol.hex;
                  this.host.ctx.lineWidth = 3;
                  this.host.ctx.shadowColor = paletteCol.hex;
@@ -254,7 +255,7 @@ export class HudEffectsRenderer {
              this.host.ctx.lineTo(cX + shakeX, tipY);
     
              if (isMatch) {
-                 this.host.ctx.strokeStyle = palette[c.colorIdx].hex;
+                 this.host.ctx.strokeStyle = palette[nextColorIdx].hex;
                  this.host.ctx.globalAlpha = 0.6;
                  this.host.ctx.lineWidth = 2;
              } else {

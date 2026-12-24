@@ -18,6 +18,7 @@ import { getBossById, getBossForLevelId, getBossPhase } from './BossDefinitions.
  * @property {boolean} justEnteredVulnerable
  * @property {boolean} justSurged
  * @property {boolean} justDefeated
+ * @property {BossPhaseDefinition | null} phaseStarted Set on the frame a new phase begins telegraphing.
  * @property {string | null} phaseId
  */
 
@@ -252,6 +253,7 @@ export class BossController {
             justEnteredVulnerable: false,
             justSurged: false,
             justDefeated: false,
+            phaseStarted: null,
             phaseId: null,
         };
 
@@ -272,6 +274,7 @@ export class BossController {
                 this._surgeFired = false;
                 const phase = this._currentPhase();
                 if (phase) this._refreshFormation(phase.formationPhase);
+                result.phaseStarted = phase;
             }
             return result;
         }
@@ -338,6 +341,7 @@ export class BossController {
             } else {
                 const next = this._currentPhase();
                 if (next) this._refreshFormation(next.formationPhase);
+                result.phaseStarted = next;
                 this.timerMs = 0;
                 this.phaseStep = 'telegraph';
                 this.state = 'phase';

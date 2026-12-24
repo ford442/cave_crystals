@@ -12,6 +12,7 @@ import campaignData from '../../data/campaign.json' with { type: 'json' };
 import powerUpData from '../../data/powerups.json' with { type: 'json' };
 import bossData from '../../data/bosses.json' with { type: 'json' };
 import challengeData from '../../data/challenges.json' with { type: 'json' };
+import crystalData from '../../data/crystals.json' with { type: 'json' };
 import { assertValidContent } from './validateContent.js';
 
 /**
@@ -31,7 +32,8 @@ function deepFreeze(value) {
  * Build the indexed, frozen registry from raw content. Exposed for tests that want to
  * load fixture content; the game uses the default `CONTENT` instance.
  * `challenges` is optional for fixture bundles; the registry then has an empty daily pool.
- * @param {{ campaign: any, powerUps: any, bosses: any, challenges?: any }} raw
+ * `crystals` is optional too; the shipped kind tuning is used.
+ * @param {{ campaign: any, powerUps: any, bosses: any, challenges?: any, crystals?: any }} raw
  */
 export function buildContentRegistry(raw) {
     assertValidContent(raw);
@@ -39,6 +41,7 @@ export function buildContentRegistry(raw) {
     const powerUps = deepFreeze(structuredClone(raw.powerUps));
     const bosses = deepFreeze(structuredClone(raw.bosses));
     const challenges = deepFreeze(structuredClone(raw.challenges ?? { salt: '', challenges: [] }));
+    const crystals = deepFreeze(structuredClone(raw.crystals ?? crystalData));
     /** @type {readonly ChallengeDefinition[]} */
     const challengeList = challenges.challenges;
 
@@ -64,8 +67,10 @@ export function buildContentRegistry(raw) {
         arcs,
         levels: Object.freeze(levels),
         arcIdByLevelId,
-        /** @type {LevelRuntimeConfig} */
+        /** @type {import('../types.js').EndlessDefinition} */
         endless: campaign.endless,
+        /** @type {import('../types.js').CrystalTuning} */
+        crystalKinds: crystals.kinds,
         powerUps: powerUpList,
         powerUpsById: new Map(powerUpList.map(p => [p.id, p])),
         /** @type {readonly string[]} */
@@ -88,4 +93,5 @@ export const CONTENT = buildContentRegistry({
     powerUps: powerUpData,
     bosses: bossData,
     challenges: challengeData,
+    crystals: crystalData,
 });

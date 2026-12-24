@@ -13,6 +13,15 @@ const init = () => {
     console.log('Replay export: Ctrl+Shift+R during an active session (dev mode)');
 
     const params = new URLSearchParams(window.location.search);
+    // Level editor: a dev-mode route, loaded only when asked for.
+    const devMode = import.meta.env?.DEV || params.has('dev');
+    if (devMode && params.has('editor')) {
+        game.wasmReady
+            .then(() => import('./modules/editor/LevelEditor.js'))
+            .then(({ openLevelEditor }) => openLevelEditor(game))
+            .catch((err) => console.warn('Level editor failed to load:', err));
+    }
+
     const replayPath = params.get('replay');
     if (replayPath) {
         fetch(replayPath)

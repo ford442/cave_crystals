@@ -1,5 +1,5 @@
 // @ts-check
-/** @import { CrystalType } from '../types.js' */
+/** @import { CrystalKind, CrystalType } from '../types.js' */
 
 import { springStep } from '../easing.js';
 import { juiceRandom } from '../JuiceRng.js';
@@ -17,6 +17,16 @@ export class Crystal {
         this.type = type; // 'top' or 'bottom'
         this.height = height;
         this.colorIdx = colorIdx;
+
+        // Behaviour (CrystalKinds.js). Set through setCrystalKind(), never directly.
+        /** @type {CrystalKind} */
+        this.kind = 'normal';
+        this.armor = 0;
+        this.cracked = false;
+        this.prismOffset = 0;
+        this.facets = 0;
+        this.colorSpan = 1;
+
         this.flash = 0;
         this.shapeSeed = juiceRandom();
         this.lightPhase = juiceRandom() * Math.PI * 2; // Randomize start phase for pulsing light

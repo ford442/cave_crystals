@@ -26,6 +26,7 @@ import { ReplayPlayer } from './ReplayPlayer.js';
 import { parseReplayFile } from './replayFormat.js';
 import { getDailyChallenge, getDailyKey } from './ChallengeDefinitions.js';
 import { DailyChallengeUi } from './DailyChallengeUi.js';
+import { EndlessUi } from './EndlessUi.js';
 import { BackendBadge } from './BackendBadge.js';
 
 /** Keys that use a held on-activate power-up (from each definition's `activateKey`). */
@@ -66,6 +67,8 @@ function requireElement(id) {
  * @property {SettingsManager} settings
  * @property {SaveManager} save
  * @property {number} [_sessionBestCombo]
+ * @property {number} sessionId Bumped whenever a run starts or is abandoned, so delayed
+ *   callbacks from an older run can tell they're stale.
  */
 export class Game {
     constructor() {
@@ -210,6 +213,10 @@ export class Game {
         /** @type {boolean} True while the session is live play (not replay playback). */
         this._sessionIsLive = false;
         this.dailyUi = new DailyChallengeUi(this);
+        this.endlessUi = new EndlessUi(this);
+        this.sessionId = 0;
+        /** @type {{ level: import('./types.js').LevelDefinition, seed: number } | null} */
+        this._playtest = null;
         this.backendBadge = new BackendBadge(document.getElementById('backendBadge'));
 
         this._sessionBestCombo = 0;
@@ -358,6 +365,7 @@ export class Game {
             this.ui.powerUpActivateBtn.addEventListener('click', () => this.activateHeldPowerUp());
         }
         this.dailyUi.bind();
+        this.endlessUi.bind();
     }
 
     resize() {
@@ -369,6 +377,7 @@ export class Game {
     }
 
     startGame() {
+        this._playtest = null;
         if (typeof window !== 'undefined' && window.__pendingReplay__) {
             const replay = parseReplayFile(window.__pendingReplay__);
             window.__pendingReplay__ = undefined;
@@ -392,6 +401,47 @@ export class Game {
             skipTutorial: true,
             record: false,
         });
+    }
+
+    /**
+     * Play one level that isn't part of the campaign (the level editor's Play-test). The run
+     * is recorded so it can be exported as a replay, and nothing it does reaches the save.
+     * The caller validates the level first (content/customLevel.js).
+     * @param {import('./types.js').LevelDefinition} level
+     * @param {number} seed
+     */
+    startPlaytest(level, seed) {
+        this._playtest = { level: structuredClone(level), seed: seed >>> 0 };
+        this.replay.player.stop();
+        this._beginSession({
+            gameMode: 'campaign',
+            graphics: this.settings.get().graphics,
+            levelIndex: 0,
+            level: this._playtest.level,
+        }, this._playtest.seed, { skipTutorial: true, record: true });
+    }
+
+    /** Abandon the playtest, if one is loaded, and return to the start screen. */
+    endPlaytest() {
+        if (!this.progression.isCustom()) return;
+        this._playtest = null;
+        this.sessionId += 1;
+        this.state.active = false;
+        this.state.paused = false;
+        SoundManager.stopSession();
+        this.replay.player.stop();
+        this.progression.setCustomLevel(null);
+        this.save.endSandbox();
+        this.boss.reset();
+        this.hazards.reset();
+        this.state.boss = null;
+        this.state.hazards = null;
+        this.state.crystals = [];
+        this.state.spores = [];
+        this.updateLaneMap();
+        this.ui.gameOver.classList.add('hidden');
+        this.ui.pause?.classList.add('hidden');
+        this.ui.start.classList.remove('hidden');
     }
 
     /** @returns {import('./replayFormat.js').ReplayConfig} */
@@ -440,10 +490,18 @@ export class Game {
      * @param {{ skipTutorial: boolean, record: boolean }} options
      */
     _beginSession(config, seed, options) {
-        this.save.updateSettings({
-            gameMode: config.gameMode,
-            graphics: config.graphics,
-        });
+        this.sessionId += 1;
+        const customLevel = config.level ?? null;
+        if (customLevel) {
+            // A custom level is a one-off: no records, and it isn't the player's mode choice.
+            this.save.beginSandbox();
+        } else {
+            this.save.endSandbox();
+            this.save.updateSettings({
+                gameMode: config.gameMode,
+                graphics: config.graphics,
+            });
+        }
         SoundManager.applySettings(this.settings.get().audio);
         SoundManager.startSession();
         this.systems.quality.setQualityMode(config.graphics);
@@ -470,11 +528,12 @@ export class Game {
             ? getDailyChallenge(config.dailyKey, { challengeId: config.challengeId })
             : null;
         this.progression.setChallenge(challenge);
+        this.progression.setCustomLevel(customLevel);
         this._sessionIsLive = options.record;
         if (challenge && options.record) {
             this.save.recordDailyStart(challenge.dailyKey, challenge.definition.id);
         }
-        if (challenge) {
+        if (challenge || customLevel) {
             this.progression.levelIndex = campaignLevelIndex;
         } else if (config.levelIndex > 0) {
             this.progression.levelIndex = Math.min(config.levelIndex, LEVELS.length - 1);
@@ -514,6 +573,7 @@ export class Game {
         this.state.impactFlash = 0;
 
         this.systems.spawn.spawnDust();
+        this.systems.endless.reset(seed);
 
         this.settings.apply(this);
 
@@ -528,6 +588,15 @@ export class Game {
         }
 
         this.beginCurrentLevel();
+
+        if (customLevel) {
+            // The launcher's hover and lane carry over between runs and affect when a spore
+            // hits, so a level that may be exported as a fixture starts from a fresh one.
+            this.launcher = new Launcher(this.renderer.laneWidth, this.renderer.height);
+            const lane = Math.min(this.launcher.targetLane, customLevel.lanes - 1);
+            this.launcher.targetLane = lane;
+            this.launcher.x = (lane + 0.5) * this.renderer.laneWidth;
+        }
 
         if (options.record) {
             this.replay.recorder.onStart(seed, config);
@@ -571,6 +640,10 @@ export class Game {
     }
 
     resetGame() {
+        if (this._playtest) {
+            this.startPlaytest(this._playtest.level, this._playtest.seed);
+            return;
+        }
         this.startGame();
     }
 
@@ -785,6 +858,7 @@ export class Game {
     showGameOverStats() {
         this.settings.updateGameOverStats();
         this.dailyUi.showGameOver();
+        this.endlessUi.showGameOver();
     }
 
     handleChallengeCleared() {

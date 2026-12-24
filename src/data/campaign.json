@@ -3,7 +3,22 @@
     "lanes": 7,
     "colorCount": 5,
     "crystalHeight": { "min": 20, "max": 60 },
-    "growth": { "baseMultiplier": 1.0, "scoreDivisor": 500 }
+    "growth": { "baseMultiplier": 1.0, "scoreDivisor": 500 },
+    "escalation": {
+      "tempo": { "rampPerWave": 0.01, "maxRamp": 0.1, "jitter": 0.12 },
+      "kinds": { "firstWave": 2, "everyWaves": 2, "pool": ["armored", "prism", "splitter", "void"] },
+      "mutations": { "base": 1, "everyWaves": 3, "maxPerWave": 3, "maxAlive": 6 },
+      "hazards": {
+        "firstWave": 4,
+        "everyWaves": 3,
+        "maxActive": 2,
+        "pool": [
+          { "kind": "tremor", "intervalMs": 9000, "warningMs": 1700, "growth": 24, "laneCount": 1 },
+          { "kind": "color_shift", "intervalMs": 8000, "warningMs": 1300, "laneCount": 2 },
+          { "kind": "overgrowth", "lanes": [0, 6], "growthMultiplier": 1.3 }
+        ]
+      }
+    }
   },
   "arcs": [
     {
@@ -141,6 +156,88 @@
           "hazards": [
             { "kind": "tremor", "intervalMs": 8000, "warningMs": 1500, "growth": 18, "laneCount": 1 }
           ],
+          "powerUpPool": ["rainbow", "freeze", "lane_shockwave", "temporal_drift", "prism_volley", "fault_quake"]
+        }
+      ]
+    },
+    {
+      "id": "hollow_choir",
+      "name": "The Hollow Choir",
+      "subtitle": "Arc III",
+      "color": "#4DD0E1",
+      "levels": [
+        {
+          "id": 11,
+          "name": "Iron Hollow",
+          "lanes": 6,
+          "colorCount": 4,
+          "crystalHeight": { "min": 25, "max": 55 },
+          "growth": { "baseMultiplier": 0.9, "scoreDivisor": 900 },
+          "objective": { "type": "score", "target": 350 },
+          "description": "Score 350 points through armored crystals",
+          "spawnTable": { "armored": 5 },
+          "powerUpPool": ["rainbow", "freeze", "lane_shockwave"]
+        },
+        {
+          "id": 12,
+          "name": "Twin Light",
+          "lanes": 6,
+          "colorCount": 4,
+          "crystalHeight": { "min": 25, "max": 55 },
+          "growth": { "baseMultiplier": 0.85, "scoreDivisor": 900 },
+          "objective": { "type": "score", "target": 350 },
+          "description": "Score 350 points — prisms need both colors",
+          "spawnTable": { "prism": 4 },
+          "powerUpPool": ["rainbow", "freeze", "lane_shockwave", "prism_volley"]
+        },
+        {
+          "id": 13,
+          "name": "The Iron Geode",
+          "lanes": 7,
+          "colorCount": 4,
+          "crystalHeight": { "min": 30, "max": 60 },
+          "growth": { "baseMultiplier": 1.0, "scoreDivisor": 600 },
+          "objective": { "type": "score", "target": 700 },
+          "description": "Defeat The Iron Geode",
+          "bossId": "iron_geode",
+          "spawnTable": { "armored": 3 },
+          "powerUpPool": ["rainbow", "freeze", "lane_shockwave", "temporal_drift", "prism_volley", "fault_quake"]
+        },
+        {
+          "id": 14,
+          "name": "Budding Fissure",
+          "lanes": 7,
+          "colorCount": 4,
+          "crystalHeight": { "min": 25, "max": 50 },
+          "growth": { "baseMultiplier": 0.85, "scoreDivisor": 900 },
+          "objective": { "type": "survival", "target": 45 },
+          "description": "Survive 45 seconds among splitters",
+          "spawnTable": { "splitter": 4, "armored": 2 },
+          "powerUpPool": ["rainbow", "freeze", "lane_shockwave", "temporal_drift", "prism_volley", "fault_quake"]
+        },
+        {
+          "id": 15,
+          "name": "The Silent Vault",
+          "lanes": 6,
+          "colorCount": 5,
+          "crystalHeight": { "min": 40, "max": 70 },
+          "growth": { "baseMultiplier": 0.9, "scoreDivisor": 800 },
+          "objective": { "type": "clearance", "target": 40 },
+          "description": "Shrink all crystals below 40px",
+          "spawnTable": { "void": 3, "prism": 2 },
+          "powerUpPool": ["rainbow", "freeze", "lane_shockwave", "temporal_drift", "prism_volley", "fault_quake"]
+        },
+        {
+          "id": 16,
+          "name": "The Void Choir",
+          "lanes": 7,
+          "colorCount": 4,
+          "crystalHeight": { "min": 35, "max": 60 },
+          "growth": { "baseMultiplier": 1.0, "scoreDivisor": 600 },
+          "objective": { "type": "score", "target": 1200 },
+          "description": "Defeat The Void Choir",
+          "bossId": "void_choir",
+          "spawnTable": { "void": 2, "splitter": 2, "armored": 2 },
           "powerUpPool": ["rainbow", "freeze", "lane_shockwave", "temporal_drift", "prism_volley", "fault_quake"]
         }
       ]

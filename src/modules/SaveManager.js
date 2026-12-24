@@ -3,7 +3,7 @@ import { normalizeSettings as normalizeAudio, DEFAULT_AUDIO_SETTINGS } from './a
 export const STORAGE_KEY = 'cave-crystals-save';
 export const LEGACY_AUDIO_KEY = 'cave-crystals-audio';
 
-/** @import { AudioSettingsData, DailyRecord, DebrisPhysics, GameSettings, GameStats, QualityMode, GameMode, RawGameSettings, RawSaveData, SaveData, VisualStyle } from './types.js' */
+/** @import { AudioSettingsData, DailyRecord, DebrisPhysics, EndlessEntry, GameSettings, GameStats, QualityMode, GameMode, RawGameSettings, RawSaveData, SaveData, VisualStyle } from './types.js' */
 
 /** @type {GameSettings} */
 export const DEFAULT_SETTINGS = {
@@ -34,7 +34,10 @@ export const DEFAULT_STATS = {
 };
 
 /** Bump when SaveData's shape changes in a way `normalizeSave` can't transparently absorb. */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
+
+/** Endless runs kept on the local leaderboard. */
+export const ENDLESS_LEADERBOARD_SIZE = 10;
 
 /** Runtime mirror of `QualityMode` (types.js). Keep the two in sync. */
 const QUALITY_MODES = new Set(['auto', 'minimal', 'low', 'medium', 'high', 'dev']);
@@ -139,6 +142,25 @@ export function normalizeDaily(raw) {
 }
 
 /**
+ * Keeps well-formed entries only, best first (earlier entry wins a tie).
+ * @param {unknown} raw
+ * @returns {EndlessEntry[]}
+ */
+export function normalizeEndlessLeaderboard(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw
+        .filter(e => e && typeof e === 'object' && Number(e.score) > 0)
+        .map(e => ({
+            score: Math.floor(Number(e.score)),
+            wave: Math.max(1, Math.floor(Number(e.wave) || 1)),
+            seed: Number(e.seed) >>> 0,
+            date: typeof e.date === 'string' && DAILY_KEY.test(e.date) ? e.date : '',
+        }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, ENDLESS_LEADERBOARD_SIZE);
+}
+
+/**
  * @param {RawSaveData} [raw]
  * @returns {SaveData}
  */
@@ -148,6 +170,7 @@ export function normalizeSave(raw = {}) {
         settings: normalizeSettings(raw.settings),
         stats: normalizeStats(raw.stats),
         daily: normalizeDaily(raw.daily),
+        endlessLeaderboard: normalizeEndlessLeaderboard(raw.endlessLeaderboard),
     };
 }
 
@@ -193,6 +216,32 @@ export class SaveManager {
     constructor() {
         /** @type {SaveData} */
         this.data = createDefaultSave();
+        /** @type {Pick<SaveData, 'stats' | 'daily' | 'endlessLeaderboard'> | null} */
+        this._sandbox = null;
+    }
+
+    /**
+     * Set records aside so an editor playtest can't change them. Until `endSandbox`, stats and
+     * leaderboards still update in memory but the stored ones are written back unchanged.
+     * Settings are not sandboxed.
+     */
+    beginSandbox() {
+        if (this._sandbox) return;
+        const { stats, daily, endlessLeaderboard } = this.data;
+        this._sandbox = structuredClone({ stats, daily, endlessLeaderboard });
+    }
+
+    /** Throw away whatever the playtest recorded. */
+    endSandbox() {
+        if (!this._sandbox) return;
+        Object.assign(this.data, this._sandbox);
+        this._sandbox = null;
+        this.save();
+    }
+
+    /** @returns {boolean} */
+    isSandboxed() {
+        return this._sandbox !== null;
     }
 
     load() {
@@ -217,7 +266,7 @@ export class SaveManager {
     save() {
         if (typeof localStorage === 'undefined') return;
         try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...this.data, ...this._sandbox }));
         } catch {
             // Ignore quota errors.
         }
@@ -346,6 +395,25 @@ export class SaveManager {
         this.data.daily = normalizeDaily({ ...this.data.daily, [dailyKey]: record });
         this.save();
         return { record, newBest };
+    }
+
+    /** @returns {EndlessEntry[]} Best first. */
+    getEndlessLeaderboard() {
+        return this.data.endlessLeaderboard;
+    }
+
+    /**
+     * @param {EndlessEntry} entry
+     * @returns {{ entry: EndlessEntry, rank: number | null }} 1-based rank, or null if it didn't place.
+     */
+    recordEndlessResult(entry) {
+        const [clean] = normalizeEndlessLeaderboard([entry]);
+        if (!clean) return { entry, rank: null };
+        const board = normalizeEndlessLeaderboard([...this.data.endlessLeaderboard, clean]);
+        this.data.endlessLeaderboard = board;
+        this.save();
+        const index = board.findIndex(e => e.score === clean.score && e.seed === clean.seed && e.date === clean.date);
+        return { entry: clean, rank: index < 0 ? null : index + 1 };
     }
 
     /**

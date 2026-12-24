@@ -14,7 +14,7 @@
     "verify:build": "npm run build",
     "verify:smoke": "python3 verification/verify_juice.py",
     "verify:pwa": "python3 verification/verify_pwa_offline.py",
-    "verify:replay": "python3 verification/verify_replay.py && python3 verification/verify_daily_replay.py",
+    "verify:replay": "python3 verification/verify_replay.py && python3 verification/verify_daily_replay.py && python3 verification/verify_level_replay.py",
     "verify:canvas-context": "python3 verification/verify_canvas_context.py",
     "verify:webgl-postfx": "python3 verification/verify_webgl_postfx.py",
     "verify:backend-recovery": "python3 verification/verify_backend_recovery.py",

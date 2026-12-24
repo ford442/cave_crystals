@@ -1,5 +1,7 @@
 // @ts-check
 
+import { validateCustomLevel } from './content/customLevel.js';
+import { ContentValidationError } from './content/validateContent.js';
 import { parseReplayFile } from './replayFormat.js';
 
 /**
@@ -36,12 +38,23 @@ export class ReplayPlayer {
      * @returns {import('./replayFormat.js').ReplayFile}
      */
     load(raw) {
-        this._file = parseReplayFile(raw);
+        const file = parseReplayFile(raw);
+        // A replay file can come from anywhere; its level must pass the same rules as ours.
+        if (file.config.level) {
+            const errors = validateCustomLevel(file.config.level);
+            if (errors.length) throw new ContentValidationError(errors);
+        }
+        this._file = file;
         this._nextIndex = 0;
         this._active = false;
         this._complete = false;
         this._milestones = [];
         return this._file;
+    }
+
+    /** Stop dispatching; live input takes over again. */
+    stop() {
+        this._active = false;
     }
 
     /**

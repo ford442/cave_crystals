@@ -1,5 +1,5 @@
 // @ts-check
-/** @import { CampaignArc, LevelDefinition, LevelRuntimeConfig, GameMode, ObjectiveType } from './types.js' */
+/** @import { CampaignArc, LevelDefinition, GameMode, ObjectiveType } from './types.js' */
 
 import { CONTENT } from './content/ContentRegistry.js';
 
@@ -31,7 +31,7 @@ export const ARCS = CONTENT.arcs;
 export const LEVELS = CONTENT.levels;
 
 /** Endless mode tuning — separate from campaign levels. */
-/** @type {LevelRuntimeConfig} */
+/** @type {import('./types.js').EndlessDefinition} */
 export const ENDLESS_CONFIG = CONTENT.endless;
 
 /**
