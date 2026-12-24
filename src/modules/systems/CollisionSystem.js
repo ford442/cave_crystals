@@ -2,6 +2,7 @@
 /** @import { CollisionResult, Crystal, Spore } from '../types.js' */
 
 import { COLORS, GAME_CONFIG } from '../Constants.js';
+import { next as gameplayRandom } from '../GameplayRng.js';
 import { resolveCollisionResult } from '../PowerUpEffects.js';
 import { wasmManager } from '../WasmManager.js';
 
@@ -104,7 +105,7 @@ export function resolveSporeCrystalCollision(
     gameplay = {}
 ) {
     const colorCount = gameplay.colorCount ?? COLORS.length;
-    const rng = gameplay.rng ?? Math.random;
+    const rng = gameplay.rng ?? gameplayRandom;
     const rawCollision = wasm.checkCollisions(spore, topCry, botCry, canvasHeight);
     const collision = resolveCollisionResult(rawCollision, spore.modifiers);
 
@@ -156,7 +157,7 @@ export class CollisionSystem {
         /** @type {number} */
         this._colorCount = COLORS.length;
         /** @type {() => number} */
-        this._rng = Math.random;
+        this._rng = gameplayRandom;
     }
 
     /**

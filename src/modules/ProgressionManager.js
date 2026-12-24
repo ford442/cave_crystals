@@ -1,5 +1,6 @@
 /** @import { DailyChallenge, GameMode, LevelDefinition, ObjectiveProgress, SpawnConfig } from './types.js' */
 
+import { next as gameplayRandom } from './GameplayRng.js';
 import { LEVELS, ENDLESS_CONFIG, GAME_MODES, OBJECTIVE_TYPES } from './LevelDefinitions.js';
 import { wasmManager } from './WasmManager.js';
 
@@ -27,7 +28,7 @@ export class ProgressionManager {
         /** @type {boolean} */
         this.campaignComplete = false;
         /** @type {() => number} */
-        this._rng = Math.random;
+        this._rng = gameplayRandom;
         /** @type {DailyChallenge | null} Today's challenge while in daily mode. */
         this.challenge = null;
         /** @type {boolean} Daily target reached this run (the run continues for score). */

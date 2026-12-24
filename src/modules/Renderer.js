@@ -10,6 +10,7 @@ import { HudEffectsRenderer } from './renderers/HudEffectsRenderer.js';
 import { ParticleRenderer } from './renderers/ParticleRenderer.js';
 import { ClassicRenderer } from './renderers/ClassicRenderer.js';
 import { particleWorkerBridge } from './ParticleWorkerBridge.js';
+import { juiceRandom } from './JuiceRng.js';
 
 export class Renderer {
     /**
@@ -21,24 +22,21 @@ export class Renderer {
             typeof document !== 'undefined' ? document.getElementById('postOverlayCanvas') : null
         );
         this.host = new RendererHost(canvas, overlay);
-        this.host.crystal = new CrystalRenderer(this.host);
-        this.host.cave = new CaveRenderer(this.host);
-        this.host.post = new PostEffectsRenderer(this.host);
-        this.host.hud = new HudEffectsRenderer(this.host);
-        this.host.particles = new ParticleRenderer(this.host);
-
-        /** @type {CrystalRenderer} */
-        this.crystal = this.host.crystal;
-        /** @type {CaveRenderer} */
-        this.cave = this.host.cave;
-        /** @type {PostEffectsRenderer} */
-        this.post = this.host.post;
-        /** @type {HudEffectsRenderer} */
-        this.hud = this.host.hud;
-        /** @type {ParticleRenderer} */
-        this.particles = this.host.particles;
+        const context = this.host.asRenderContext();
+        this.crystal = new CrystalRenderer(context);
+        this.cave = new CaveRenderer(context);
+        this.post = new PostEffectsRenderer(context);
+        this.hud = new HudEffectsRenderer(context);
+        this.particles = new ParticleRenderer(context);
+        // Renderers reach each other through the context (the HUD grid asks the crystal
+        // renderer for its distortion field, post-FX for its scanlines and glitch).
+        this.host.crystal = this.crystal;
+        this.host.cave = this.cave;
+        this.host.post = this.post;
+        this.host.hud = this.hud;
+        this.host.particles = this.particles;
         /** Crystal/spore/lighting art of the Classic look (see ClassicRenderer.js). */
-        this.classic = new ClassicRenderer(this.host);
+        this.classic = new ClassicRenderer(context);
         /**
          * Look the last frame was drawn with (`gameState.visualStyle`).
          * @type {import('./types.js').VisualStyle}
@@ -211,8 +209,8 @@ export class Renderer {
                 (gameState.shakeOffset.y || 0) * motionScale
             );
         } else if (gameState.shake > 0) {
-            const dx = (Math.random() - 0.5) * gameState.shake * motionScale;
-            const dy = (Math.random() - 0.5) * gameState.shake * motionScale;
+            const dx = (juiceRandom() - 0.5) * gameState.shake * motionScale;
+            const dy = (juiceRandom() - 0.5) * gameState.shake * motionScale;
             host.ctx.translate(dx, dy);
         }
 

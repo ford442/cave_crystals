@@ -98,7 +98,9 @@ export class ParticleWorkerBridge {
      * @returns {boolean}
      */
     isExplicitlyDisabled() {
-        const root = typeof globalThis !== 'undefined' ? globalThis : undefined;
+        const root = /** @type {{ __PARTICLE_WORKER__?: boolean } | undefined} */ (
+            typeof globalThis !== 'undefined' ? globalThis : undefined
+        );
         if (root && root.__PARTICLE_WORKER__ === false) {
             return true;
         }

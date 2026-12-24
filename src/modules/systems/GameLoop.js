@@ -8,6 +8,7 @@ import { particleWorkerBridge } from '../ParticleWorkerBridge.js';
 import { getEffectiveGrowthRate } from '../PowerUpEffects.js';
 import { tickComboTimer } from './ComboLogic.js';
 import { evaluateCrystalPressure } from './CollisionSystem.js';
+import { juiceRandom } from '../JuiceRng.js';
 
 export class GameLoop {
     /**
@@ -154,8 +155,8 @@ export class GameLoop {
                     const pressure = evaluateCrystalPressure(c, opposite, game.renderer.height);
                     if (pressure.isCritical) {
                         c.isCritical = true;
-                        c.shakeX = (Math.random() - 0.5) * 4;
-                        c.shakeY = (Math.random() - 0.5) * 4;
+                        c.shakeX = (juiceRandom() - 0.5) * 4;
+                        c.shakeY = (juiceRandom() - 0.5) * 4;
                         if (pressure.intensity > maxCritical) maxCritical = pressure.intensity;
                     }
                     if (pressure.gameOver) {
@@ -178,15 +179,15 @@ export class GameLoop {
                     const pressure = evaluateCrystalPressure(c, opposite, game.renderer.height);
                     if (pressure.isCritical) {
                         c.isCritical = true;
-                        c.shakeX = (Math.random() - 0.5) * 4;
-                        c.shakeY = (Math.random() - 0.5) * 4;
+                        c.shakeX = (juiceRandom() - 0.5) * 4;
+                        c.shakeY = (juiceRandom() - 0.5) * 4;
                         if (pressure.intensity > maxCritical) maxCritical = pressure.intensity;
 
-                        if (Math.random() < 0.1 * timeScale) {
+                        if (juiceRandom() < 0.1 * timeScale) {
                             const x = (c.lane * game.renderer.laneWidth) + (game.renderer.laneWidth / 2) + c.shakeX;
                             const tipY = c.type === 'top' ? c.height : game.renderer.height - c.height;
-                            const vx = wasmManager.getSmokeVx(Math.random());
-                            const vy = wasmManager.getSmokeVy(Math.random());
+                            const vx = wasmManager.getSmokeVx(juiceRandom());
+                            const vy = wasmManager.getSmokeVy(juiceRandom());
                             game.state.particles.push(game.particlePool.acquire(x, tipY, 'rgba(100, 100, 100, 0.5)', vx, vy));
                         }
                     }
@@ -197,7 +198,7 @@ export class GameLoop {
 
                 if (c.hasSpawned && game.renderer.getQualityProfile(game.state.renderQuality).crystalDetail !== 'low') {
                     const emitProb = c.isCritical ? 0.25 : 0.06;
-                    if (Math.random() < emitProb * timeScale) {
+                    if (juiceRandom() < emitProb * timeScale) {
                         this.juice.createCrystalAura(c);
                     }
                 }
@@ -282,9 +283,10 @@ export class GameLoop {
         let ambientCount = 0;
         let trailCount = 0;
 
+        /** @param {number} i */
         const removeParticleAt = (i) => {
             const p = particles[i];
-            if (p.isTrail) {
+            if (p.isTrail === true) {
                 game.trailPool.release(p);
             } else {
                 game.particlePool.release(p);
@@ -430,7 +432,7 @@ export class GameLoop {
                 ep.life -= (ep.decayRate || 0.0005) * dt * timeScale;
 
                 if (ep.type === 'drip') ep.vy = Math.min(ep.vy + 0.04 * timeScale, 4);
-                if (ep.type === 'mote') ep.vx += (Math.random() - 0.5) * 0.04 * timeScale;
+                if (ep.type === 'mote') ep.vx += (juiceRandom() - 0.5) * 0.04 * timeScale;
                 if (ep.type === 'mote') {
                     ep.vx = Math.max(-0.6, Math.min(0.6, ep.vx));
                     ep.vy = Math.max(-1.2, Math.min(0.2, ep.vy));
@@ -443,56 +445,56 @@ export class GameLoop {
             }
 
             const dripRate = 0.008 + criticalIntensity * 0.018;
-            if (Math.random() < dripRate && game.state.envParticles.length < maxEnv) {
+            if (juiceRandom() < dripRate && game.state.envParticles.length < maxEnv) {
                 const geo = game.renderer._caveGeometry;
                 if (geo && geo.dripSpawnPositions && geo.dripSpawnPositions.length > 0) {
-                    const sp = geo.dripSpawnPositions[Math.floor(Math.random() * geo.dripSpawnPositions.length)];
-                    const isGlowing = Math.random() < 0.15;
-                    const colorIdx = Math.floor(Math.random() * COLORS.length);
+                    const sp = geo.dripSpawnPositions[Math.floor(juiceRandom() * geo.dripSpawnPositions.length)];
+                    const isGlowing = juiceRandom() < 0.15;
+                    const colorIdx = Math.floor(juiceRandom() * COLORS.length);
                     game.state.envParticles.push({
                         type: 'drip',
-                        x: sp.x + (Math.random() - 0.5) * 6,
+                        x: sp.x + (juiceRandom() - 0.5) * 6,
                         y: sp.y,
-                        vx: (Math.random() - 0.5) * 0.3,
-                        vy: 0.5 + Math.random() * 1.5,
-                        size: 1 + Math.random() * 1.5,
+                        vx: (juiceRandom() - 0.5) * 0.3,
+                        vy: 0.5 + juiceRandom() * 1.5,
+                        size: 1 + juiceRandom() * 1.5,
                         life: 1.0,
-                        decayRate: 0.0004 + Math.random() * 0.0003,
+                        decayRate: 0.0004 + juiceRandom() * 0.0003,
                         glowing: isGlowing,
                         color: isGlowing ? COLORS[colorIdx].hex : null,
                     });
                 }
             }
 
-            if (Math.random() < 0.004 && game.state.envParticles.length < maxEnv) {
-                const colorIdx = Math.floor(Math.random() * COLORS.length);
+            if (juiceRandom() < 0.004 && game.state.envParticles.length < maxEnv) {
+                const colorIdx = Math.floor(juiceRandom() * COLORS.length);
                 game.state.envParticles.push({
                     type: 'mote',
-                    x: Math.random() * rw * 0.25 + (Math.random() < 0.5 ? 0 : rw * 0.75),
-                    y: rh * 0.2 + Math.random() * rh * 0.7,
-                    vx: (Math.random() - 0.5) * 0.4,
-                    vy: -(0.2 + Math.random() * 0.5),
-                    size: 0.8 + Math.random() * 1.4,
+                    x: juiceRandom() * rw * 0.25 + (juiceRandom() < 0.5 ? 0 : rw * 0.75),
+                    y: rh * 0.2 + juiceRandom() * rh * 0.7,
+                    vx: (juiceRandom() - 0.5) * 0.4,
+                    vy: -(0.2 + juiceRandom() * 0.5),
+                    size: 0.8 + juiceRandom() * 1.4,
                     life: 1.0,
-                    decayRate: 0.0003 + Math.random() * 0.0002,
+                    decayRate: 0.0003 + juiceRandom() * 0.0002,
                     color: COLORS[colorIdx].hex,
                 });
             }
 
             for (const sw of game.state.shockwaves) {
                 if (sw.life > 0.88 && game.state.envParticles.length < maxEnv) {
-                    const count = 2 + Math.floor(Math.random() * 3);
+                    const count = 2 + Math.floor(juiceRandom() * 3);
                     for (let k = 0; k < count; k++) {
                         if (game.state.envParticles.length >= maxEnv) break;
                         game.state.envParticles.push({
                             type: 'rockdust',
-                            x: sw.x + (Math.random() - 0.5) * sw.radius,
-                            y: (Math.random() < 0.6 ? 0 : rh) + (Math.random() - 0.5) * 20,
-                            vx: (Math.random() - 0.5) * 2.5,
-                            vy: 0.8 + Math.random() * 2.5,
-                            size: 1 + Math.random() * 2,
+                            x: sw.x + (juiceRandom() - 0.5) * sw.radius,
+                            y: (juiceRandom() < 0.6 ? 0 : rh) + (juiceRandom() - 0.5) * 20,
+                            vx: (juiceRandom() - 0.5) * 2.5,
+                            vy: 0.8 + juiceRandom() * 2.5,
+                            size: 1 + juiceRandom() * 2,
                             life: 1.0,
-                            decayRate: 0.0015 + Math.random() * 0.001,
+                            decayRate: 0.0015 + juiceRandom() * 0.001,
                         });
                     }
                 }

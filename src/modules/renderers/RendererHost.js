@@ -1,4 +1,4 @@
-/** @import { RenderQualityLevel, RenderQualityProfile, RenderQualityProfileMap } from '../types.js' */
+/** @import { CaveGeometry, DistortionField, GlitchRect, RenderContext, RenderQualityLevel, RenderQualityProfile, RenderQualityProfileMap, ShaftDustMote } from '../types.js' */
 
 import { GAME_CONFIG, RENDER_QUALITY_PROFILES } from '../RendererConstants.js';
 import {
@@ -74,12 +74,16 @@ export class RendererHost {
         /** @type {(() => void) | null} */
         this._detachWebglLossHandling = null;
         this._webglRetryAt = 0;
-        /** Optional hook invoked with the fresh element whenever the display canvas is swapped. */
+        /**
+         * Optional hook invoked with the fresh element whenever the display canvas is swapped.
+         * @type {((canvas: HTMLCanvasElement) => void) | null}
+         */
         this.onCanvasReplaced = null;
 
         this.width = canvas.width;
         this.height = canvas.height;
         this.laneWidth = this.width / GAME_CONFIG.lanes;
+        /** @type {Map<string, CanvasGradient>} */
         this._gradientCache = new Map();
 
         this.scanlineCanvas = document.createElement('canvas');
@@ -93,12 +97,17 @@ export class RendererHost {
         }
         this.scanlinePattern = this.ctx ? this.ctx.createPattern(this.scanlineCanvas, 'repeat') : null;
 
+        /** @type {GlitchRect[]} */
         this._glitchRects = [];
         this._glitchIntensity = -1;
 
+        /** @type {CanvasGradient | null} */
         this._vignetteGradient = null;
+        /** @type {CanvasGradient | null} */
         this._baseVignetteGradient = null;
+        /** @type {CanvasGradient | null} */
         this._fogGradient = null;
+        /** @type {CanvasGradient | null} */
         this._fogSweepGrad = null;
         /** @type {RenderQualityProfileMap} */
         this._qualityProfiles = RENDER_QUALITY_PROFILES;
@@ -107,28 +116,37 @@ export class RendererHost {
         this._grainCanvas.width = 256;
         this._grainCanvas.height = 256;
         this._grainCtx = createCanvas2DContext(this._grainCanvas, GRAIN_BUFFER_CONTEXT).ctx;
+        /** @type {CanvasPattern | null} */
         this._grainPattern = null;
 
         this._bloomCanvas = document.createElement('canvas');
         this._bloomCanvas.width = Math.max(4, Math.floor(canvas.width / 4));
         this._bloomCanvas.height = Math.max(4, Math.floor(canvas.height / 4));
         this._bloomCtx = createCanvas2DContext(this._bloomCanvas, OFFSCREEN_FX_CONTEXT).ctx;
+        /** @type {Map<string, CanvasGradient>} */
         this._bloomGradCache = new Map();
+        /** @type {Map<string, CanvasGradient>} */
         this._shaftGradCache = new Map();
         this._shaftGradCacheH = 0;
 
+        /** @type {CaveGeometry | null} */
         this._caveGeometry = null;
         this._caveGeometryW = 0;
         this._caveGeometryH = 0;
 
+        /** @type {DistortionField | null} */
         this._distortionField = null;
         this._distortionLookupCount = 0;
         this._distortionFieldTrackLookups = false;
+        /** @type {Map<string, string> | null} */
         this._darkenColorCache = null;
         this._lastGrainRefresh = 0;
+        /** @type {ShaftDustMote[] | null} */
         this._shaftDustMotes = null;
+        /** @type {CanvasGradient | null} */
         this._colorGradeBaseGrad = null;
         this._colorGradeBaseGradH = 0;
+        /** @type {CanvasGradient | null} */
         this._colorGradeComboGrad = null;
         this._colorGradeComboGradW = 0;
 
@@ -149,6 +167,15 @@ export class RendererHost {
         this.colorBlindMode = false;
 
         this._syncSceneCanvasSize();
+    }
+
+    /**
+     * This host as the composed renderers see it: the same object, typed with the guarantees
+     * that hold while a frame is drawn (see `RenderContext` in types.js).
+     * @returns {RenderContext}
+     */
+    asRenderContext() {
+        return /** @type {RenderContext} */ (/** @type {unknown} */ (this));
     }
 
     /**

@@ -1,5 +1,6 @@
 /** @import { ActivePowerUpTimer, HudPowerUpSlot, PowerUpDefinition, SporeModifiers } from './types.js' */
 
+import { next as gameplayRandom } from './GameplayRng.js';
 import {
     POWER_UPS,
     ACTIVATION_MODES,
@@ -26,7 +27,7 @@ export class PowerUpManager {
         /** @type {number} */
         this.totalMatches = 0;
         /** @type {() => number} */
-        this._rng = Math.random;
+        this._rng = gameplayRandom;
         /** @type {readonly string[]} */
         this._pool = DEFAULT_POWER_UP_POOL;
     }

@@ -1,12 +1,17 @@
 import { COLORS, CAVE_SEED_BASE, CAVE_SEED_WIDTH_FACTOR, CAVE_SEED_HEIGHT_FACTOR, CAVE_VEIN_COLORS } from '../RendererConstants.js';
-/** @import { RendererHost } from './RendererHost.js' */
+/** @import { CaveGeometry, CaveSpike, CaveVein, CaveBioPatch, EnvParticle, RenderContext, RenderState } from '../types.js' */
 
 export class CaveRenderer {
-    /** @param {RendererHost} host */
+    /** @param {RenderContext} host */
     constructor(host) {
         this.host = host;
     }
 
+        /**
+         * @param {number} w
+         * @param {number} h
+         * @returns {CaveGeometry}
+         */
         _initCaveGeometry(w, h) {
             let seed = ((CAVE_SEED_BASE + Math.floor(w) * CAVE_SEED_WIDTH_FACTOR + Math.floor(h) * CAVE_SEED_HEIGHT_FACTOR) | 0) >>> 0;
             const rand = () => {
@@ -15,6 +20,7 @@ export class CaveRenderer {
             };
         
             const topCount = 9 + Math.floor(rand() * 5);
+            /** @type {CaveSpike[]} */
             const topStalactites = [];
             for (let i = 0; i < topCount; i++) {
                 topStalactites.push({
@@ -28,6 +34,7 @@ export class CaveRenderer {
             topStalactites.sort((a, b) => a.x - b.x);
         
             const botCount = 8 + Math.floor(rand() * 5);
+            /** @type {CaveSpike[]} */
             const bottomStalactites = [];
             for (let i = 0; i < botCount; i++) {
                 bottomStalactites.push({
@@ -40,6 +47,7 @@ export class CaveRenderer {
             }
             bottomStalactites.sort((a, b) => a.x - b.x);
         
+            /** @type {CaveVein[]} */
             const veins = [];
             for (let i = 0; i < 14; i++) {
                 const onLeft = i < 7;
@@ -62,6 +70,7 @@ export class CaveRenderer {
                 });
             }
         
+            /** @type {CaveBioPatch[]} */
             const bioPatches = [];
             for (let i = 0; i < 10; i++) {
                 const onLeft = i < 5;
@@ -82,6 +91,10 @@ export class CaveRenderer {
             return { topStalactites, bottomStalactites, veins, bioPatches, dripSpawnPositions };
         }
 
+        /**
+         * @param {RenderState} gameState
+         * @param {number} timestamp
+         */
         drawCaveLayers(gameState, timestamp) {
             const profile = this.host.getQualityProfile(gameState.renderQuality);
             const caveDetail = profile.caveDetail || 'low';
@@ -159,6 +172,10 @@ export class CaveRenderer {
             ctx.restore();
         }
 
+        /**
+         * @param {RenderState} gameState
+         * @param {number} timestamp
+         */
         drawCaveWallOverlays(gameState, timestamp) {
             const profile = this.host.getQualityProfile(gameState.renderQuality);
             const caveDetail = profile.caveDetail || 'low';
@@ -274,6 +291,11 @@ export class CaveRenderer {
             }
         }
 
+        /**
+         * @param {EnvParticle[]} particles
+         * @param {RenderState} gameState
+         * @param {number} _timestamp
+         */
         drawEnvironmentalParticles(particles, gameState, _timestamp) {
             if (!particles || particles.length === 0) return;
             const ctx = this.host.ctx;

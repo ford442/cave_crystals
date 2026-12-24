@@ -4,9 +4,10 @@ import { SoundManager } from './modules/Audio.js';
 import { registerPwa } from './pwa/registerPwa.js';
 
 const init = () => {
-    window.game = new Game();
+    const game = new Game();
+    window.game = game;
     window.SoundManager = SoundManager;
-    window.__toggleDevPerf__ = (force) => window.game.toggleDevPerfOverlay(force);
+    window.__toggleDevPerf__ = (force) => game.toggleDevPerfOverlay(force);
     console.log('Game initialized and attached to window.game');
     console.log('Dev perf overlay: press P or call __toggleDevPerf__() / set __DEV_PERF__=true before load');
     console.log('Replay export: Ctrl+Shift+R during an active session (dev mode)');

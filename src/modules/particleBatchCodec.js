@@ -267,7 +267,7 @@ export function integrateTrailView(wasm, view, count, timeScale) {
     }
 
     const layout = wasm ? getWasmBatchLayout(wasm, 'trail') : null;
-    if (!layout || !wasm?.batchIntegrateTrailParticles) {
+    if (!layout || !wasm?.batchIntegrateTrailParticles || !wasm.memory) {
         jsIntegrateTrailBatch(view, batchCount, TRAIL_BATCH_STRIDE, timeScale);
         return false;
     }
@@ -301,7 +301,7 @@ export function integrateAmbientView(wasm, view, count, timeScale) {
     }
 
     const layout = wasm ? getWasmBatchLayout(wasm, 'simple') : null;
-    if (!layout || !wasm?.batchIntegrateSimpleParticles) {
+    if (!layout || !wasm?.batchIntegrateSimpleParticles || !wasm.memory) {
         jsIntegrateSimpleBatch(view, batchCount, SIMPLE_BATCH_STRIDE, timeScale, 0.015);
         return false;
     }

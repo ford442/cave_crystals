@@ -1,5 +1,7 @@
 /** @import { CollisionResult, SporeModifiers } from './types.js' */
 
+import { next as gameplayRandom } from './GameplayRng.js';
+
 /**
  * Resolve whether a spore matches a crystal color, accounting for power-up modifiers.
  * @param {number} sporeColorIdx
@@ -73,7 +75,7 @@ export function applyLaneShockwave(crystals, lane, shrinkAmount = 80, minHeight 
 export function rollPowerUpDrop(
     catalog,
     combo,
-    rng = Math.random,
+    rng = gameplayRandom,
     minCombo = 3,
     comboBonus = 0.015
 ) {

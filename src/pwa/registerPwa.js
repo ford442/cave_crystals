@@ -2,12 +2,13 @@ const UPDATE_BANNER_ID = 'pwaUpdateBanner';
 const UPDATE_RELOAD_KEY = 'cave-crystals-pwa-reload';
 
 function canRegisterServiceWorker() {
-    if (!import.meta.env.PROD) return false;
+    if (!import.meta.env?.PROD) return false;
     if (!('serviceWorker' in navigator)) return false;
     if (window.location.protocol === 'file:') return false;
     return true;
 }
 
+/** @param {ServiceWorkerRegistration} registration */
 function showUpdateBanner(registration) {
     let banner = document.getElementById(UPDATE_BANNER_ID);
     if (!banner) {

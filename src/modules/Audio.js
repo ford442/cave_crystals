@@ -7,6 +7,7 @@ import {
     getIntensityMultiplier,
     normalizeSettings,
 } from './audio/AudioSettings.js';
+import { juiceRandom } from './JuiceRng.js';
 
 // --- AUDIO SYSTEM (WEB AUDIO API) ---
 export const SoundManager = {
@@ -337,7 +338,7 @@ export const SoundManager = {
 
     match(pitchMultiplier = 1.0) {
         if (!this.ctx) return;
-        const base = (400 + Math.random() * 200) * pitchMultiplier;
+        const base = (400 + juiceRandom() * 200) * pitchMultiplier;
         [base, base * 1.25, base * 1.5].forEach((freq, i) => {
             this.scheduleTone(freq, 'sine', 0.6, 0.1, i * 0.05, this.sfxGain);
         });

@@ -498,7 +498,7 @@ export function validateCampaign(data, refs = {}) {
                 level.powerUpPool.forEach((id, k) => {
                     if (!powerUpIds.has(id)) errors.push(`${path}.powerUpPool[${k}]: unknown power-up "${id}"`);
                 });
-                if (refs.drops) checkPoolReach(`${path}.powerUpPool`, level.powerUpPool, refs.powerUps, refs.drops, errors);
+                if (refs.powerUps && refs.drops) checkPoolReach(`${path}.powerUpPool`, level.powerUpPool, refs.powerUps, refs.drops, errors);
             }
 
             if (bossById && typeof level.bossId === 'string') {

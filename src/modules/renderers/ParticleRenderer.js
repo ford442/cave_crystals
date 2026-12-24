@@ -1,13 +1,16 @@
-/** @import { RendererHost } from './RendererHost.js' */
 
 import { PARTICLE_LOD, shouldDrawParticleWithStride } from '../RendererConstants.js';
+/** @import { AnyParticle, EnergyRing, FloatingText, Particle, RenderContext, RenderState, Shockwave, SoulParticle, TrailParticle } from '../types.js' */
 
 export class ParticleRenderer {
-    /** @param {RendererHost} host */
+    /** @param {RenderContext} host */
     constructor(host) {
         this.host = host;
     }
 
+    /**
+     * @param {Shockwave} sw
+     */
     drawShockwave(sw) {
         const prevAlpha = this.host.ctx.globalAlpha;
         const prevComposite = this.host.ctx.globalCompositeOperation;
@@ -40,6 +43,9 @@ export class ParticleRenderer {
         this.host.ctx.strokeStyle = prevStrokeStyle;
     }
 
+    /**
+     * @param {EnergyRing} ring
+     */
     drawEnergyRing(ring) {
         const prevAlpha = this.host.ctx.globalAlpha;
         const prevComposite = this.host.ctx.globalCompositeOperation;
@@ -76,6 +82,9 @@ export class ParticleRenderer {
         this.host.ctx.shadowColor = prevShadowColor;
     }
 
+    /**
+     * @param {Particle} p
+     */
     drawParticle(p) {
         const alpha = p._drawAlpha !== undefined ? p._drawAlpha : (p.life / p.maxLife);
         const screenSize = p._screenSize !== undefined ? p._screenSize : (p.size * alpha);
@@ -107,6 +116,10 @@ export class ParticleRenderer {
         this._drawPhysicalParticle(p, alpha, screenSize);
     }
 
+    /**
+     * @param {Particle} p
+     * @param {number} alpha
+     */
     _drawAuraParticle(p, alpha) {
         const ctx = this.host.ctx;
         const glowAlpha = alpha * 0.55;
@@ -121,6 +134,10 @@ export class ParticleRenderer {
         ctx.fill();
     }
 
+    /**
+     * @param {Particle} p
+     * @param {number} alpha
+     */
     _drawEmberParticle(p, alpha) {
         const ctx = this.host.ctx;
         const heat = p.emberHeat !== undefined ? p.emberHeat : 0.7;
@@ -143,6 +160,10 @@ export class ParticleRenderer {
         }
     }
 
+    /**
+     * @param {TrailParticle} p
+     * @param {number} alpha
+     */
     _drawTrailParticle(p, alpha) {
         const ctx = this.host.ctx;
         if (p.isEnergy && alpha > 0.04) {
@@ -168,6 +189,11 @@ export class ParticleRenderer {
         }
     }
 
+    /**
+     * @param {Particle} p
+     * @param {number} alpha
+     * @param {number} screenSize
+     */
     _drawSparkParticle(p, alpha, screenSize) {
         const ctx = this.host.ctx;
         if (screenSize < PARTICLE_LOD.cheapSparkSize) {
@@ -194,6 +220,11 @@ export class ParticleRenderer {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
 
+    /**
+     * @param {Particle} p
+     * @param {number} alpha
+     * @param {number} screenSize
+     */
     _drawShardParticle(p, alpha, screenSize) {
         const ctx = this.host.ctx;
         if (screenSize < PARTICLE_LOD.cheapPhysicalSize) {
@@ -236,6 +267,11 @@ export class ParticleRenderer {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
 
+    /**
+     * @param {Particle} p
+     * @param {number} alpha
+     * @param {number} screenSize
+     */
     _drawDebrisParticle(p, alpha, screenSize) {
         const ctx = this.host.ctx;
         if (screenSize < PARTICLE_LOD.cheapPhysicalSize) {
@@ -269,6 +305,11 @@ export class ParticleRenderer {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
 
+    /**
+     * @param {Particle} p
+     * @param {number} alpha
+     * @param {number} screenSize
+     */
     _drawChunkParticle(p, alpha, screenSize) {
         const ctx = this.host.ctx;
         if (screenSize < PARTICLE_LOD.cheapPhysicalSize) {
@@ -304,6 +345,11 @@ export class ParticleRenderer {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
 
+    /**
+     * @param {Particle} p
+     * @param {number} alpha
+     * @param {number} screenSize
+     */
     _drawPhysicalParticle(p, alpha, screenSize) {
         const ctx = this.host.ctx;
         if (screenSize < PARTICLE_LOD.cheapPhysicalSize) {
@@ -349,6 +395,12 @@ export class ParticleRenderer {
         ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
 
+    /**
+     * @param {AnyParticle[]} particles
+     * @param {number} particleLimit
+     * @param {number} stride
+     * @param {RenderState} gameState
+     */
     drawParticlesBatched(particles, particleLimit, stride, gameState) {
         const ctx = this.host.ctx;
         const trackMs = gameState && gameState.devPerfOverlay;
@@ -356,6 +408,10 @@ export class ParticleRenderer {
         const w = this.host.width;
         const h = this.host.height;
 
+        /**
+         * @param {AnyParticle} p
+         * @param {number} pad
+         */
         const isOffscreen = (p, pad) => {
             if (p._onScreen === false) return true;
             if (p._onScreen !== undefined) return false;
@@ -367,7 +423,7 @@ export class ParticleRenderer {
         let trailFill = null;
         for (let i = 0; i < particleLimit; i++) {
             const p = particles[i];
-            if (!p.isTrail) continue;
+            if (p.isTrail !== true) continue;
             if (!shouldDrawParticleWithStride(i, p, stride)) continue;
             const s = p.size;
             if (isOffscreen(p, s)) continue;
@@ -388,7 +444,7 @@ export class ParticleRenderer {
         // Pass 2: aura glows
         for (let i = 0; i < particleLimit; i++) {
             const p = particles[i];
-            if (p.isTrail || p.type !== 'aura') continue;
+            if (p.isTrail === true || p.type !== 'aura') continue;
             if (!shouldDrawParticleWithStride(i, p, stride)) continue;
             if (isOffscreen(p, p.size * 3.5)) continue;
             const alpha = p._drawAlpha !== undefined ? p._drawAlpha : (p.life / p.maxLife);
@@ -398,7 +454,7 @@ export class ParticleRenderer {
         // Pass 3: embers
         for (let i = 0; i < particleLimit; i++) {
             const p = particles[i];
-            if (p.isTrail || p.type !== 'ember') continue;
+            if (p.isTrail === true || p.type !== 'ember') continue;
             if (!shouldDrawParticleWithStride(i, p, stride)) continue;
             if (isOffscreen(p, p.size)) continue;
             const alpha = p._drawAlpha !== undefined ? p._drawAlpha : (p.life / p.maxLife);
@@ -410,7 +466,7 @@ export class ParticleRenderer {
         // Pass 4: physical debris/shards/chunks — priority types always drawn
         for (let i = 0; i < particleLimit; i++) {
             const p = particles[i];
-            if (p.isTrail || p.type === 'aura' || p.type === 'ember' || p.type === 'spark') continue;
+            if (p.isTrail === true || p.type === 'aura' || p.type === 'ember' || p.type === 'spark') continue;
             if (!shouldDrawParticleWithStride(i, p, stride)) continue;
             const alpha = p._drawAlpha !== undefined ? p._drawAlpha : (p.life / p.maxLife);
             const screenSize = p._screenSize !== undefined ? p._screenSize : (p.size * alpha);
@@ -430,7 +486,7 @@ export class ParticleRenderer {
         let sparkFill = null;
         for (let i = 0; i < particleLimit; i++) {
             const p = particles[i];
-            if (p.isTrail || p.type !== 'spark') continue;
+            if (p.isTrail === true || p.type !== 'spark') continue;
             if (!shouldDrawParticleWithStride(i, p, stride)) continue;
             const alpha = p._drawAlpha !== undefined ? p._drawAlpha : (p.life / p.maxLife);
             const screenSize = p._screenSize !== undefined ? p._screenSize : (p.size * alpha);
@@ -455,6 +511,9 @@ export class ParticleRenderer {
         }
     }
 
+    /**
+     * @param {TrailParticle} p
+     */
     drawTrailParticle(p) {
         const alpha = p._drawAlpha !== undefined ? p._drawAlpha : p.life;
         this.host.ctx.globalCompositeOperation = 'lighter';
@@ -463,6 +522,9 @@ export class ParticleRenderer {
         this.host.ctx.globalAlpha = 1.0;
     }
 
+    /**
+     * @param {SoulParticle} sp
+     */
     drawSoulParticle(sp) {
         // Outer glow halo using additive blending
         this.host.ctx.globalCompositeOperation = 'lighter';
@@ -493,6 +555,9 @@ export class ParticleRenderer {
         this.host.ctx.globalAlpha = 1.0;
     }
 
+    /**
+     * @param {FloatingText} ft
+     */
     drawFloatingText(ft) {
         // Draw relative to the current (camera shake/zoom) transform so the popup stays
         // pinned to its world-space impact point instead of drifting in screen space.

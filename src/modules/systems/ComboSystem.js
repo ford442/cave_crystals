@@ -68,7 +68,7 @@ export class ComboSystem {
             this.juice.triggerResonance(color);
 
             // Score is Tier-1: credit it now, at the (deterministic) collision. The orbs only
-            // animate it into the HUD; their flight uses Tier-2 Math.random, so crediting on
+            // animate it into the HUD; their flight uses Tier-2 juiceRandom(), so crediting on
             // arrival let visual randomness change when growth sped up (docs/DETERMINISM.md).
             this.creditScore(points);
             for (let k = 0; k < soulCount; k++) {
