@@ -13,7 +13,7 @@ export class ScoringSystem {
     }
 
     /** @type {import('../types.js').SporeScoreCallback} */
-    onSporeScore(points, isMatch, x, y, color) {
+    onSporeScore(points, isMatch, x, y, color, partial = false) {
         const game = this.game;
         if (isMatch) {
             const lane = Math.min(
@@ -25,7 +25,8 @@ export class ScoringSystem {
                 lane,
                 score: game.state.score,
             });
-            if (game.boss.isActive()) {
+            // Only a hit that finishes a crystal hurts a boss, so armor and prisms stay obstacles.
+            if (game.boss.isActive() && !partial) {
                 const dmg = game.boss.onMatch(lane, true);
                 if (dmg > 0) {
                     game.createFloatingText(x, y - 30, 'HIT!', game.boss.definition?.colors?.vulnerable || '#44FFAA', 1.8);
@@ -34,6 +35,21 @@ export class ScoringSystem {
             }
         }
         return game.systems.combo.handleSporeScore(points, isMatch, x, y, color);
+    }
+
+    /**
+     * Endless game over: add the run to its leaderboard. Replays and playtests never do.
+     */
+    finishEndlessRun() {
+        const game = this.game;
+        if (!game.progression.isEndless() || !game._sessionIsLive) return;
+        const result = game.save.recordEndlessResult({
+            score: game.state.score,
+            wave: game.state.level,
+            seed: game.systems.endless.seed,
+            date: new Date().toISOString().slice(0, 10),
+        });
+        game.endlessUi.setLastResult(result);
     }
 
     /**

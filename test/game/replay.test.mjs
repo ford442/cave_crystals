@@ -10,6 +10,8 @@ import {
 import { ReplayRecorder } from '../../src/modules/ReplayRecorder.js';
 import { ReplayPlayer } from '../../src/modules/ReplayPlayer.js';
 import * as gameplayRng from '../../src/modules/GameplayRng.js';
+import { validateCustomLevel } from '../../src/modules/content/customLevel.js';
+import { CONTENT } from '../../src/modules/content/ContentRegistry.js';
 
 /** @returns {import('../../src/modules/Game.js').Game} */
 function makeMockGame() {
@@ -213,5 +215,40 @@ describe('daily replay config (v2)', () => {
         assert.equal(out.version, REPLAY_VERSION);
         assert.equal(out.config.challengeId, 'wide_open');
         assert.deepEqual(parseReplayFile(out).config, out.config);
+    });
+});
+
+describe('replays that embed a level', () => {
+    const replayWith = level => ({
+        version: REPLAY_VERSION,
+        seed: 7,
+        config: { gameMode: 'campaign', graphics: 'high', levelIndex: 0, level },
+        events: [{ t: 0, type: 'start' }],
+    });
+    const newLevel = () => ({
+        ...structuredClone(CONTENT.levels[10]),
+        id: CONTENT.levels.length + 1,
+        name: 'Draft',
+    });
+
+    it('round-trips the level through the recorder', () => {
+        const recorder = new ReplayRecorder();
+        recorder.onStart(7, replayWith(newLevel()).config);
+        const file = parseReplayFile(JSON.stringify(recorder.export()));
+        assert.deepEqual(file.config.level, newLevel());
+    });
+
+    it('accepts a valid new level or an edited shipped one', () => {
+        assert.deepEqual(validateCustomLevel(newLevel()), []);
+        assert.deepEqual(validateCustomLevel(structuredClone(CONTENT.levels[4])), []);
+        assert.doesNotThrow(() => new ReplayPlayer().load(replayWith(newLevel())));
+    });
+
+    it('refuses to load a replay whose level is invalid', () => {
+        const bad = { ...newLevel(), lanes: 400 };
+        assert.deepEqual(validateCustomLevel(bad), ['level.lanes: must be <= 12, got 400']);
+        assert.throws(() => new ReplayPlayer().load(replayWith(bad)), /level\.lanes/);
+        assert.deepEqual(validateCustomLevel('nope'), ['level: expected an object']);
+        assert.match(validateCustomLevel({ ...newLevel(), id: 40 })[0], /level\.id: expected 17/);
     });
 });

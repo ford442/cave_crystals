@@ -7,7 +7,7 @@ Crystal Cave records compact gameplay event logs for deterministic session repro
 - Extension: `.ccreplay`
 - MIME: `application/vnd.cave-crystals-replay+json`
 
-## Schema (version 2)
+## Schema (version 3)
 
 ```json
 {
@@ -36,7 +36,7 @@ Crystal Cave records compact gameplay event logs for deterministic session repro
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `version` | yes | Integer schema version. The recorder writes `2`; `1` and `2` load. |
+| `version` | yes | Integer schema version. The recorder writes `3`; `1`, `2` and `3` load. |
 | `seed` | yes | `u32` gameplay seed applied at session start. |
 | `recordedAt` | no | ISO-8601 timestamp when the file was exported. |
 | `config` | yes | Settings that affect Tier-1 gameplay outcomes (see below). |
@@ -52,6 +52,13 @@ Crystal Cave records compact gameplay event logs for deterministic session repro
 | `levelIndex` | Campaign level index at recording start (`0` = first level; always `0` for daily) |
 | `dailyKey` | Daily only, required: UTC date `YYYY-MM-DD` of the challenge. |
 | `challengeId` | Daily only, required: id of the challenge in `src/data/challenges.json` that was played. |
+| `level` | Optional (v3). A whole level definition that isn't in the campaign, written by the [level editor](CONTENT.md#level-editor). `levelIndex` is ignored. It is validated like shipped content before playback starts. |
+
+Levels in the editor simulate in fixed 16 ms steps, live and in playback, so a hand-played
+export reproduces exactly. Normal live play uses the display's frame time, so a replay
+recorded from it (Ctrl+Shift+R) can drift from its live score.
+
+Endless runs recorded before the escalation curve existed can diverge past wave 1.
 
 Playback forces these settings, skips the tutorial, and blocks live pointer/keyboard input.
 
@@ -144,6 +151,17 @@ so the replay stays valid if the pool changes later. It also never writes a pers
 
   A bot plays the day live while recording, the recording is replayed in a fresh page, and
   the fixture is written only if the live and replayed scores match.
+
+## Golden level replay
+
+`verification/fixtures/golden_level_16.ccreplay` clears the Arc III finale and exercises every
+special crystal kind. `verify_level_replay.py` requires the exact score, and the same kind
+events and winning board under a different `Math.random`. After an intentional change:
+
+```bash
+npm run build
+python3 verification/generate_level_fixture.py
+```
 
 ## Determinism
 

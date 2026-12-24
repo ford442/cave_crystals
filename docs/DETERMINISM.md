@@ -22,6 +22,8 @@ default to `GameplayRng.next`, so a missed injection can't make gameplay unrepla
 | `SpawnSystem.initCrystals()` | Crystal height and initial `colorIdx` per lane |
 | `ProgressionManager.pickRandomColorIndex()` | Next spore color after each shot / level start |
 | `CollisionSystem.applyCrystalHit()` | Match recolor (`colorCount` from active level) |
+| `CrystalSystem.spawnSpecials()` / `armBossPhase()` | Which crystals turn special, and each prism's second color. Levels without a `spawnTable` and bosses without phase `crystals` draw nothing |
+| `EndlessSystem.sync()` | Which crystals a new wave mutates or retires. The schedule itself (`EndlessEscalation.js`) has its own stream from the run seed |
 | `ComboSystem.handleSporeScore()` | Soul-orb count per match (`3 + [0,1]`) |
 | `PowerUpManager.rollPickup()` | Weighted power-up drop rolls |
 | `EncounterSystem.maybeStartBoss()` | Boss formation seed |
@@ -104,7 +106,7 @@ See also [`WASM.md`](./WASM.md).
 
 - Unit: `npm run test:replay`
 - Unit (daily seed/challenge derivation): `node --test test/game/challenges.test.mjs`
-- Browser golden files: `npm run verify:replay` = `verify_replay.py` (campaign) + `verify_daily_replay.py` (daily, also under a perturbed `Math.random`). Stepped `runToCompletion`, score tolerance `0`, blocking in CI.
+- Browser golden files: `npm run verify:replay` = `verify_replay.py` (campaign) + `verify_daily_replay.py` (daily, also under a perturbed `Math.random`) + `verify_level_replay.py` (special crystals, same). Stepped `runToCompletion`, score tolerance `0`, blocking in CI.
 
 - Browser visual baselines: `npm run verify:visual` (blocking). Canonical scripts use the fixed-step virtual clock in [`verification/fixed_step.py`](../verification/fixed_step.py), which virtualizes `requestAnimationFrame`, timers and `performance.now()` and steps whole 16 ms frames of the real `game.loop()`. `npm run verify:visual:stability` asserts that repeated runs are pixel-identical.
 

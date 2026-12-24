@@ -10,6 +10,9 @@ import { tickComboTimer } from './ComboLogic.js';
 import { evaluateCrystalPressure } from './CollisionSystem.js';
 import { juiceRandom } from '../JuiceRng.js';
 
+/** The step ReplayPlayer uses. */
+const REPLAY_STEP_MS = 16;
+
 export class GameLoop {
     /**
      * @param {import('../Game.js').Game} game
@@ -26,6 +29,8 @@ export class GameLoop {
          * @type {boolean | undefined}
          */
         this._gfxLite = undefined;
+        /** @type {number} Frame time not yet simulated (custom levels). */
+        this._unsimulatedMs = 0;
     }
 
     /** @param {number} dt */
@@ -33,10 +38,6 @@ export class GameLoop {
         const game = this.game;
         if (game.state.paused) {
             return;
-        }
-
-        if (game.state.active && !game.replay.player.isActive()) {
-            game.state.gameClockMs += dt;
         }
 
         const input = game.replay.player.isActive()
@@ -52,6 +53,12 @@ export class GameLoop {
         if (input.fire && !input.laneDelta) {
             game.shootSpore();
             game.input.consumeFire();
+        }
+
+        // Advanced after input, so polled keys and pads are stamped like clicks are (between
+        // frames) and playback applies them on the same frame. Playback advances its own clock.
+        if (game.state.active && !game.replay.player.isActive()) {
+            game.state.gameClockMs += dt;
         }
 
         this.juice.tickDecay(dt);
@@ -98,6 +105,9 @@ export class GameLoop {
                     game.boss.definition?.colors?.vulnerable || '#44FFAA',
                     2.0
                 );
+            }
+            if (bossResult.phaseStarted) {
+                game.systems.crystals.armBossPhase(bossResult.phaseStarted);
             }
             game.state.boss = game.boss.getHudState();
             if (bossResult.justDefeated) {
@@ -221,13 +231,16 @@ export class GameLoop {
             SoundManager.gameOver();
             SoundManager.stopSession();
             game.finishDailyRun();
+            game.systems.scoring.finishEndlessRun();
             game.save.recordGameEnd({
                 score: game.state.score,
                 combo: game._sessionBestCombo || 0,
                 playTimeMs: game.state.gameClockMs,
             });
 
+            const sessionId = game.sessionId;
             setTimeout(() => {
+                if (sessionId !== game.sessionId) return;
                 if (game.ui.gameOverTitle) {
                     game.ui.gameOverTitle.textContent = 'GAME OVER';
                 }
@@ -261,6 +274,7 @@ export class GameLoop {
             }
         }
         if (uiNeedsUpdate) game._boundUpdateUI();
+        game.systems.endless.sync();
 
         game.launcher.update(game._boundCreateTrailParticle, timeScale);
         this.updateSharedVisuals(dt, timeScale);
@@ -522,6 +536,7 @@ export class GameLoop {
             game.updatePowerUpHud();
         }
 
+        game.systems.crystals.updateLegend();
         game.tutorial?.update(dt);
         game.systems.achievements.update(dt);
     }
@@ -635,7 +650,8 @@ export class GameLoop {
 
         if (game.state.active) {
             if (!game.state.paused) {
-                this.update(dt);
+                if (game.progression.isCustom()) this._updateFixedStep(dt);
+                else this.update(dt);
             }
             SoundManager.updateSession({
                 active: !game.state.paused,
@@ -651,6 +667,22 @@ export class GameLoop {
         this.updateBackendStatus();
 
         requestAnimationFrame(game._boundLoop);
+    }
+
+    /**
+     * Custom levels simulate in the same fixed steps replay playback uses, so a playtest
+     * exported as a `.ccreplay` reproduces exactly whatever the display's frame rate.
+     * @param {number} dt
+     */
+    _updateFixedStep(dt) {
+        const game = this.game;
+        this._unsimulatedMs += dt;
+        while (this._unsimulatedMs >= REPLAY_STEP_MS) {
+            this._unsimulatedMs -= REPLAY_STEP_MS;
+            this.update(REPLAY_STEP_MS);
+            // A hit stop or game over ends this frame's catch-up.
+            if (game.state.sleepTimer > 0 || !game.state.active) break;
+        }
     }
 
     /**

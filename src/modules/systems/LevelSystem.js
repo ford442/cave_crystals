@@ -33,6 +33,7 @@ export class LevelSystem {
         game.updateUI();
         game.updatePowerUpHud();
         game.initCrystals();
+        game.systems.crystals.spawnSpecials();
         this.applyLevelContent();
         game.systems.encounters.maybeStartBoss();
     }
@@ -65,7 +66,7 @@ export class LevelSystem {
         game.powerUps.setPool(level.powerUpPool);
         game.state.hazards = game.hazards.getRenderState();
 
-        if (game.progression.isDaily()) return;
+        if (game.progression.isDaily() || game.progression.isCustom()) return;
 
         // Arc banner on the first level of every arc after the first.
         const arc = getArcForLevelId(level.id);
@@ -123,7 +124,10 @@ export class LevelSystem {
         game.progression.startTransition(2500);
         game.triggerLevelUp();
 
+        const sessionId = game.sessionId;
         setTimeout(() => {
+            // The run was restarted or abandoned while the celebration played.
+            if (sessionId !== game.sessionId) return;
             if (game.progression.hasNextLevel()) {
                 game.progression.advanceLevel();
                 game.progression.transitioning = false;
@@ -142,7 +146,7 @@ export class LevelSystem {
             });
             game.showGameOverStats();
             if (game.ui.gameOverTitle) {
-                game.ui.gameOverTitle.textContent = 'CAMPAIGN COMPLETE!';
+                game.ui.gameOverTitle.textContent = game.progression.isCustom() ? 'LEVEL CLEARED!' : 'CAMPAIGN COMPLETE!';
             }
             game.ui.finalScore.innerText = String(game.state.score);
             game.ui.gameOver.classList.remove('hidden');

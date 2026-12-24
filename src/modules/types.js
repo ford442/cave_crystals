@@ -10,6 +10,51 @@
  */
 
 /**
+ * @typedef {'prism' | 'armored' | 'splitter' | 'void'} SpecialCrystalKind
+ */
+
+/**
+ * Behaviour of one crystal (CrystalKinds.js).
+ * @typedef {'normal' | SpecialCrystalKind} CrystalKind
+ */
+
+/**
+ * Per-kind tuning from `src/data/crystals.json`.
+ * @typedef {Object} CrystalTuning
+ * @property {{ name: string, hint: string, partialPoints: number }} prism
+ * @property {{ name: string, hint: string, hits: number, partialPoints: number }} armored
+ * @property {{ name: string, hint: string, childGrowth: number, radius: number }} splitter
+ * @property {{ name: string, hint: string, growth: number }} void
+ */
+
+/**
+ * A special-crystal hit the game reacts to with feedback (and, for `split`, new crystals).
+ * @typedef {Object} CrystalHitEvent
+ * @property {'crack' | 'facet' | 'split' | 'feed'} type
+ * @property {Crystal} crystal
+ * @property {number} colorIdx The crystal's color before the hit.
+ * @property {number} x
+ * @property {number} y
+ */
+
+/**
+ * How many crystals of each special kind a level starts with.
+ * @typedef {Partial<Record<SpecialCrystalKind, number>>} SpawnTable
+ */
+
+/**
+ * @typedef {Object} EscalationConfig
+ * @property {{ rampPerWave: number, maxRamp: number, jitter: number }} tempo
+ * @property {{ firstWave: number, everyWaves: number, pool: SpecialCrystalKind[] }} kinds
+ * @property {{ base: number, everyWaves: number, maxPerWave: number, maxAlive: number }} mutations
+ * @property {{ firstWave: number, everyWaves: number, maxActive: number, pool: LevelHazard[] }} hazards
+ */
+
+/**
+ * @typedef {LevelRuntimeConfig & { escalation?: EscalationConfig }} EndlessDefinition
+ */
+
+/**
  * @typedef {'high' | 'medium' | 'low' | 'minimal'} RenderQualityLevel
  */
 
@@ -201,6 +246,12 @@
  * @property {number} jitterX
  * @property {number} jitterY
  * @property {number} shardConfigIndex
+ * @property {CrystalKind} kind
+ * @property {number} armor       armored: matching hits still needed to crack it.
+ * @property {boolean} cracked    An armored crystal whose armor is gone (visual).
+ * @property {number} prismOffset prism: second color is `(colorIdx + prismOffset) % colorSpan`.
+ * @property {number} facets      prism: bit 1 = first color hit, bit 2 = second color hit.
+ * @property {number} colorSpan   Palette size the second color wraps around.
  */
 
 /**
@@ -593,6 +644,8 @@
  * @property {number} vulnerableMs
  * @property {number} [surgeGrowth]
  * @property {number} [idleGrowth]
+ * @property {{ kind: SpecialCrystalKind, count: number }} [crystals] Special crystals placed on
+ *   vulnerable lanes when the phase starts.
  */
 
 /**
@@ -651,6 +704,7 @@
  * @param {number} x
  * @param {number} y
  * @param {string} color
+ * @param {boolean} [partial] A match that did not finish the crystal (armor crack, first prism color).
  * @returns {void}
  */
 
@@ -854,6 +908,7 @@
  * @property {string} [bossId]
  * @property {LevelHazard[]} [hazards]
  * @property {string[]} [powerUpPool] Power-up ids that can drop; defaults to the catalog's defaultPool.
+ * @property {SpawnTable} [spawnTable] Special crystals the level starts with.
  */
 
 /**
@@ -1032,6 +1087,15 @@
  * @property {GameSettings} settings
  * @property {GameStats} stats
  * @property {Record<string, DailyRecord>} daily Per-day daily-challenge records keyed by `dailyKey`.
+ * @property {EndlessEntry[]} endlessLeaderboard Best Endless runs on this device, best first.
+ */
+
+/**
+ * @typedef {Object} EndlessEntry
+ * @property {number} score
+ * @property {number} wave
+ * @property {number} seed Run seed, which fixes the run's escalation curve.
+ * @property {string} date `YYYY-MM-DD` (UTC), or '' if unknown.
  */
 
 /**
@@ -1041,6 +1105,7 @@
  * @property {RawGameSettings} [settings]
  * @property {Partial<GameStats>} [stats]
  * @property {Record<string, Partial<DailyRecord>>} [daily]
+ * @property {Partial<EndlessEntry>[]} [endlessLeaderboard]
  */
 
 // ---------------------------------------------------------------------------

@@ -1,19 +1,21 @@
 # Authoring game content
 
 Campaign levels, power-ups and bosses are data in `src/data/`. You can add levels, arcs,
-power-up variants, hazards and bosses by editing JSON. You only need code when you want a
-new *kind* of behaviour.
+power-up variants, hazards, special-crystal layouts and bosses by editing JSON, or build a
+level in the [in-browser editor](#level-editor). You only need code when you want a new
+*kind* of behaviour.
 
 | File | Contents |
 |------|----------|
-| `src/data/campaign.json` | Endless tuning plus campaign **arcs**, each with an ordered list of levels |
+| `src/data/campaign.json` | Endless tuning and escalation plus campaign **arcs**, each with an ordered list of levels |
+| `src/data/crystals.json` | Tuning and on-screen rule text for the [special crystal kinds](#special-crystals-crystalsjson) |
 | `src/data/powerups.json` | Drop tuning, the default drop pool, and the power-up catalog |
 | `src/data/bosses.json` | Boss encounters (see [BOSSES.md](BOSSES.md)) |
 | `src/data/challenges.json` | The daily-challenge pool and its seed salt (see [Daily challenges](#daily-challenges-challengesjson)) |
 
 ## Validation (fail fast)
 
-`src/modules/content/ContentRegistry.js` imports all four files, validates them together
+`src/modules/content/ContentRegistry.js` imports all five files, validates them together
 with `validateContent()` (`src/modules/content/validateContent.js`), deep-freezes the result
 and exposes indexed lookups. A bad file throws a `ContentValidationError` that lists **every**
 problem with its path, for example:
@@ -37,6 +39,8 @@ Beyond types and ranges, the validator checks the following:
 - Every power-up id in `defaultPool`, `powerUpPool` and boss `rewards.powerUps` exists.
 - A power-up's `activation` matches its effect kind, and timed effects have `durationMs`.
 - Drop pools can roll every entry: at max combo the summed chances must stay ≤ 1.
+- `spawnTable` and boss phase `crystals` name known kinds, a table fits on the board
+  (at most `lanes × 2`), and `prism` / `void` only appear with at least 2 colors.
 
 ## Levels (`campaign.json`)
 
@@ -52,6 +56,7 @@ Beyond types and ranges, the validator checks the following:
   "description": "Survive 50 seconds of quakes",
   "bossId": "…",                 // optional — starts that boss when the level begins
   "hazards": [ … ],              // optional — see below
+  "spawnTable": { "armored": 3 }, // optional — special crystals on the opening board
   "powerUpPool": ["rainbow", …]  // optional — ids that can drop here; default is powerups.json defaultPool
 }
 ```
@@ -71,6 +76,43 @@ hazards are deterministic under replay.
 | `color_shift` | `intervalMs`, `warningMs`, `laneCount`, `lanes?` | Same cadence. It re-colors both crystals in each picked lane to a different color. |
 
 `lanes` on tremor and color_shift limits the candidate lanes. Without it, any lane can be picked.
+
+## Special crystals (`crystals.json`)
+
+A crystal's `kind` is `normal` unless a `spawnTable`, a boss phase or Endless escalation
+says otherwise. The rules live in `src/modules/CrystalKinds.js`; the numbers here tune them.
+
+| Kind | Rule | Tuning |
+|------|------|--------|
+| `prism` | Needs both of its colors, in either order. The first hit lights a facet; repeating that color is a miss. It stays a prism. A rainbow spore does both at once. | `partialPoints` |
+| `armored` | The first matching hit only cracks it; after `hits` cracks it is a normal crystal. A wrong color grows it and leaves the armor on. | `hits`, `partialPoints` |
+| `splitter` | Matching it sprouts a new crystal of its color in each neighbouring lane within `radius`, on the same side, `childGrowth` px taller than the one it replaces (capped just under half the screen). It is then normal. | `childGrowth`, `radius` |
+| `void` | Every color **except** its own shrinks it. Its own color feeds it by `growth` px and counts as a miss. A rainbow spore always shrinks it. | `growth` |
+
+A lane holds one crystal per side, so a splitter's children replace the neighbours (and any
+kind they had) rather than adding lanes. A partial hit (a crack or a first facet) scores
+`partialPoints`, keeps the combo alive and does **not** damage a boss.
+
+`name` labels the kind in floating text; `hint` is the rule line shown under the HUD while
+that kind is on the board.
+
+`spawnTable` is a count per kind, placed on random crystals as the level starts. Levels
+without one draw no extra random numbers, so adding kinds didn't change earlier levels.
+
+## Endless escalation (`campaign.json` → `endless.escalation`)
+
+A new wave starts every `growth.scoreDivisor` points. `EndlessEscalation.js` derives each
+wave from the run seed and wave number alone, so a seed always produces the same curve.
+Wave 1 is calm.
+
+| Block | Fields | Effect |
+|-------|--------|--------|
+| `tempo` | `rampPerWave`, `maxRamp`, `jitter` | Multiplies growth: a capped ramp plus a seeded ± wobble, on top of the score-based speed-up. |
+| `kinds` | `firstWave`, `everyWaves`, `pool` | Unlocks the pool one kind at a time, in a seeded order. |
+| `mutations` | `base`, `everyWaves`, `maxPerWave`, `maxAlive` | Specials placed as a wave starts. At `maxAlive`, an old one turns back to normal. |
+| `hazards` | `firstWave`, `everyWaves`, `maxActive`, `pool` | Hazards join in a seeded order; past `maxActive` the oldest rotates out. |
+
+Runs are ranked on the device in `SaveData.endlessLeaderboard` (top 10, with wave and seed).
 
 ## Power-ups (`powerups.json`)
 
@@ -136,7 +178,34 @@ Committed daily replays pin `config.challengeId`, so they keep playing the chall
 were recorded against. Editing a pinned challenge's numbers still changes its outcome, so
 regenerate the golden fixture (see [REPLAY.md](REPLAY.md#daily-challenge-replays)).
 
+## Level editor
+
+A dev-mode route: run `npm run dev` and open `http://localhost:5173/?editor`, or add
+`?dev&editor` to a built copy. Players never download it.
+
+1. Start from a new level or a copy of a shipped one.
+2. Edit lanes, colors, heights, growth, objective, boss, spawn table, hazards and drop pool,
+   in the form or the JSON box. Problems are listed as you type, from the same
+   `validateContent()` the game uses.
+3. **Play-test** starts the level at once. The seed field pins the board and spore colors.
+   Playtests never write stats, high scores or achievements.
+4. **Export JSON** downloads the level. Paste it into an arc in `campaign.json`. A copy of a
+   shipped level keeps that id (it replaces it); a new level takes the next free id.
+5. **Export replay** downloads the last playtest as a `.ccreplay` with the level embedded and
+   the score as `expect.finalScore`, for a regression fixture. Replays only reproduce at
+   the window size they were recorded in, see
+   [DETERMINISM.md](DETERMINISM.md#what-is-not-pinned-the-canvas-size). To gate on one, record
+   it in a 1280×800 window and save it as `verification/fixtures/golden_level_<name>.ccreplay`.
+
+The editor doesn't edit bosses, arcs or the Endless schedule. Edit those in the JSON files.
+
 ## Adding a new *kind*
+
+For a crystal kind: add it to `CRYSTAL_KIND_SPECS` and `crystals.json`, implement its rule
+in `CrystalKinds.js`, and draw it in `renderers/CrystalKindOverlay.js`.
+
+For a power-up effect or hazard:
+
 
 1. Add its field spec to `POWER_UP_EFFECT_KINDS` or `HAZARD_KINDS` in `validateContent.js`.
 2. Implement it in `PowerUpManager.js` or `HazardController.js`, and extend the JSDoc in `types.js`.
@@ -145,5 +214,7 @@ regenerate the golden fixture (see [REPLAY.md](REPLAY.md#daily-challenge-replays
 ## Verification
 
 - `npm run test:content`: validation of the shipped content and malformed fixtures.
+- `test/game/crystalKinds.test.mjs`, `test/game/endless.test.mjs`, `test/save/endless.test.mjs`, `test/content/editor.test.mjs`: special crystals, escalation, leaderboard and editor model.
+- `python3 verification/verify_level_replay.py`: golden replay of level 16 (every crystal kind plus boss crystals), part of `npm run verify:replay`. Regenerate with `generate_level_fixture.py`.
 - `test/game/hazards.test.mjs`, `test/game/progression.test.mjs` and `test/powerups/variants.test.mjs`: runtime behaviour.
 - `python3 verification/verify_arc2_content.py` (after `npm run build`): drives Arc II in the real game with the fixed-step clock and asserts on it. This check is not in the visual manifest.

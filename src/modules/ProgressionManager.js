@@ -33,6 +33,23 @@ export class ProgressionManager {
         this.challenge = null;
         /** @type {boolean} Daily target reached this run (the run continues for score). */
         this.challengeCleared = false;
+        /** @type {LevelDefinition | null} A level from the editor or a replay that embeds one. */
+        this.customLevel = null;
+        /** @type {number} Endless growth multiplier of the current wave (EndlessEscalation). */
+        this.endlessTempo = 1;
+    }
+
+    /**
+     * Play one level that is not part of the campaign. Pass null to leave it.
+     * @param {LevelDefinition | null} level
+     */
+    setCustomLevel(level) {
+        this.customLevel = level;
+    }
+
+    /** @returns {boolean} */
+    isCustom() {
+        return this.customLevel !== null;
     }
 
     /**
@@ -70,6 +87,7 @@ export class ProgressionManager {
         this.transitionTimer = 0;
         this.campaignComplete = false;
         this.challengeCleared = false;
+        this.endlessTempo = 1;
     }
 
     /** @returns {boolean} */
@@ -79,6 +97,7 @@ export class ProgressionManager {
 
     /** @returns {LevelDefinition | import('./types.js').LevelRuntimeConfig} */
     getActiveConfig() {
+        if (this.customLevel) return this.customLevel;
         if (this.isEndless()) return ENDLESS_CONFIG;
         if (this.isDaily()) return /** @type {DailyChallenge} */ (this.challenge).level;
         return LEVELS[this.levelIndex] || LEVELS[LEVELS.length - 1];
@@ -102,7 +121,8 @@ export class ProgressionManager {
     getGrowthMultiplier(score) {
         const growth = this.getActiveConfig().growth;
         const levelScore = this.isEndless() ? score : Math.max(0, score - this.scoreAtLevelStart);
-        return growth.baseMultiplier * wasmManager.calculateGrowthMultiplier(levelScore, growth.scoreDivisor);
+        const tempo = this.isEndless() ? this.endlessTempo : 1;
+        return growth.baseMultiplier * wasmManager.calculateGrowthMultiplier(levelScore, growth.scoreDivisor) * tempo;
     }
 
     /** @returns {number} */
@@ -263,7 +283,7 @@ export class ProgressionManager {
 
     /** @returns {boolean} */
     hasNextLevel() {
-        if (this.isDaily()) return false;
+        if (this.isDaily() || this.isCustom()) return false;
         return this.levelIndex < LEVELS.length - 1;
     }
 

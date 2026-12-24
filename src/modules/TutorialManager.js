@@ -1,3 +1,5 @@
+import { wouldAdvance } from './CrystalKinds.js';
+
 /** @import { Game } from './Game.js' */
 /** @import { SaveManager } from './SaveManager.js' */
 /** @import { TutorialCopyKey, TutorialStep } from './types.js' */
@@ -407,7 +409,7 @@ export class TutorialManager {
 
         const rects = [];
         for (const crystal of [laneCrystals.top, laneCrystals.bottom]) {
-            if (crystal && crystal.colorIdx === colorIdx) {
+            if (crystal && wouldAdvance(crystal, colorIdx)) {
                 rects.push(this._crystalRect(canvasRect, lane, laneWidth, crystal.height, crystal.type, height));
             }
         }

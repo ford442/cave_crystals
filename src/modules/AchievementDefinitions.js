@@ -55,6 +55,22 @@ export const ACHIEVEMENTS = [
         check: (payload) => payload.bossId === 'fractured_heart',
     },
     {
+        id: 'boss_iron_geode',
+        name: 'Geode Cracker',
+        description: 'Defeat The Iron Geode.',
+        icon: '🛡️',
+        event: 'boss_defeat',
+        check: (payload) => payload.bossId === 'iron_geode',
+    },
+    {
+        id: 'boss_void_choir',
+        name: 'Final Silence',
+        description: 'Defeat The Void Choir at the end of Arc III.',
+        icon: '🕳️',
+        event: 'boss_defeat',
+        check: (payload) => payload.bossId === 'void_choir',
+    },
+    {
         id: 'perfect_level',
         name: 'Flawless',
         description: 'Complete a campaign level with zero mismatches.',

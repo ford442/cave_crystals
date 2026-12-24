@@ -37,6 +37,8 @@ export class AchievementSystem {
      * @param {any} payload
      */
     _evaluate(event, payload) {
+        // Editor playtests must not unlock anything.
+        if (this.game.save.isSandboxed()) return;
         const stats = this.game.save.getStats();
         for (const def of getAchievementsForEvent(event)) {
             if (stats.achievements[def.id]) continue;

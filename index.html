@@ -24,6 +24,7 @@
                     <div id="objectiveDisplay">
                         <div id="objectiveLabel">Objective</div>
                         <div id="objectiveBar"><div id="objectiveProgress"></div></div>
+                        <div id="kindLegend" aria-live="polite"></div>
                     </div>
                 </div>
             </div>
@@ -123,6 +124,10 @@
                     <ul id="dailyModifiers" class="daily-modifiers"></ul>
                     <div id="dailyBest" class="daily-best"></div>
                     <div id="dailyCountdown" class="daily-countdown"></div>
+                </div>
+                <div id="endlessPanel" class="daily-panel hidden">
+                    <div class="settings-heading">Endless Leaderboard</div>
+                    <ol id="endlessBoard" class="leaderboard"></ol>
                 </div>
                 <div id="startActions">
                     <button id="startBtn">START</button>
@@ -229,6 +234,10 @@
                 <p>Accuracy: <span id="accuracyVal">0%</span></p>
                 <p id="dailyResult" class="hidden">Today's Best: <span id="dailyBestVal">0</span></p>
                 <div class="settings-panel">
+                    <div id="endlessResult" class="settings-section hidden" aria-live="polite">
+                        <div id="endlessResultTitle" class="settings-heading">Endless Leaderboard</div>
+                        <ol id="endlessResultBoard" class="leaderboard"></ol>
+                    </div>
                     <div class="settings-section">
                         <div class="settings-heading">Lifetime Stats</div>
                         <div class="settings-row">Games Played: <span id="totalGamesVal">0</span></div>

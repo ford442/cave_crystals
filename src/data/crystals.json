@@ -1,0 +1,26 @@
+{
+  "kinds": {
+    "prism": {
+      "name": "Prism",
+      "hint": "Prism: hit it with both colors",
+      "partialPoints": 5
+    },
+    "armored": {
+      "name": "Armored",
+      "hint": "Armored: the first hit only cracks it",
+      "hits": 1,
+      "partialPoints": 5
+    },
+    "splitter": {
+      "name": "Splitter",
+      "hint": "Splitter: matching it sprouts crystals next door",
+      "childGrowth": 22,
+      "radius": 1
+    },
+    "void": {
+      "name": "Void",
+      "hint": "Void: any color BUT its own shrinks it",
+      "growth": 36
+    }
+  }
+}

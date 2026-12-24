@@ -1,11 +1,14 @@
 /** @typedef {import('./types.js').GameMode} GameMode */
 /** @typedef {import('./types.js').QualityMode} QualityMode */
 
-/** Version written by the recorder. v2 added `config.dailyKey` / `config.challengeId`. */
-export const REPLAY_VERSION = 2;
+/**
+ * Version written by the recorder. v2 added `config.dailyKey` / `config.challengeId`;
+ * v3 added `config.level`.
+ */
+export const REPLAY_VERSION = 3;
 
 /** Versions `parseReplayFile` accepts. v1 files have no daily fields and load unchanged. */
-export const SUPPORTED_REPLAY_VERSIONS = Object.freeze([1, 2]);
+export const SUPPORTED_REPLAY_VERSIONS = Object.freeze([1, 2, 3]);
 
 const DAILY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -18,6 +21,8 @@ const DAILY_KEY = /^\d{4}-\d{2}-\d{2}$/;
  * @property {number} levelIndex
  * @property {string} [dailyKey] `YYYY-MM-DD` (UTC) of the daily challenge; daily mode only.
  * @property {string} [challengeId] Challenge id pinned at record time; daily mode only.
+ * @property {import('./types.js').LevelDefinition} [level] A level that isn't in the campaign
+ *   (editor playtests). `levelIndex` is ignored when present.
  */
 
 /**
@@ -105,6 +110,7 @@ export function parseReplayFile(raw) {
             levelIndex: data.config.levelIndex ?? 0,
             dailyKey: data.config.dailyKey,
             challengeId: data.config.challengeId,
+            level: data.config.level,
         }),
         events,
         expect: data.expect,
@@ -133,6 +139,9 @@ export function snapshotReplayConfig(config) {
     if (config.gameMode === 'daily') {
         snapshot.dailyKey = config.dailyKey;
         snapshot.challengeId = config.challengeId;
+    }
+    if (config.level) {
+        snapshot.level = structuredClone(config.level);
     }
     return snapshot;
 }

@@ -55,6 +55,34 @@ export const POWER_UP_EFFECT_KINDS = {
 };
 
 /**
+ * Special crystal kinds the runtime implements (CrystalKinds.js), with the tuning each takes in
+ * crystals.json. A crystal with none of these is `normal`. Array order below is the order spawn
+ * tables are filled in, which is part of the replay contract.
+ * @type {Record<import('../types.js').SpecialCrystalKind, Record<string, FieldSpec>>}
+ */
+export const CRYSTAL_KIND_SPECS = {
+    prism: {
+        partialPoints: { type: 'number', required: true, integer: true, min: 1, max: 100 },
+    },
+    armored: {
+        hits: { type: 'number', required: true, integer: true, min: 1, max: 3 },
+        partialPoints: { type: 'number', required: true, integer: true, min: 1, max: 100 },
+    },
+    splitter: {
+        childGrowth: { type: 'number', required: true, exclusiveMin: 0, max: 120 },
+        radius: { type: 'number', required: true, integer: true, min: 1, max: 3 },
+    },
+    void: {
+        growth: { type: 'number', required: true, exclusiveMin: 0, max: 120 },
+    },
+};
+
+export const CRYSTAL_KIND_IDS = /** @type {import('../types.js').SpecialCrystalKind[]} */ (Object.keys(CRYSTAL_KIND_SPECS));
+
+/** Kinds that only make sense when a second color exists. */
+const TWO_COLOR_KINDS = new Set(['prism', 'void']);
+
+/**
  * Lane hazard kinds the runtime implements (HazardController.js).
  * @type {Record<string, Record<string, FieldSpec>>}
  */
@@ -131,7 +159,58 @@ const LEVEL_SPEC = {
         description: nameSpec,
         bossId: { type: 'string', pattern: ID_PATTERN },
         hazards: HAZARDS_SPEC,
+        spawnTable: {
+            type: 'map',
+            keyPattern: ID_PATTERN,
+            values: { type: 'number', required: true, integer: true, min: 1, max: MAX_LANES * 2 },
+        },
         powerUpPool: { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', pattern: ID_PATTERN } },
+    },
+};
+
+/** Endless wave schedule (EndlessEscalation.js). */
+/** @type {FieldSpec} */
+const ESCALATION_SPEC = {
+    type: 'object',
+    fields: {
+        tempo: {
+            type: 'object',
+            required: true,
+            fields: {
+                rampPerWave: { type: 'number', required: true, min: 0, max: 0.5 },
+                maxRamp: { type: 'number', required: true, min: 0, max: 2 },
+                jitter: { type: 'number', required: true, min: 0, max: 0.5 },
+            },
+        },
+        kinds: {
+            type: 'object',
+            required: true,
+            fields: {
+                firstWave: { type: 'number', required: true, integer: true, min: 2 },
+                everyWaves: { type: 'number', required: true, integer: true, min: 1 },
+                pool: { type: 'array', required: true, minItems: 1, uniqueItems: true, items: { type: 'string', enum: CRYSTAL_KIND_IDS } },
+            },
+        },
+        mutations: {
+            type: 'object',
+            required: true,
+            fields: {
+                base: { type: 'number', required: true, integer: true, min: 1, max: 12 },
+                everyWaves: { type: 'number', required: true, integer: true, min: 1 },
+                maxPerWave: { type: 'number', required: true, integer: true, min: 1, max: 12 },
+                maxAlive: { type: 'number', required: true, integer: true, min: 1, max: MAX_LANES * 2 },
+            },
+        },
+        hazards: {
+            type: 'object',
+            required: true,
+            fields: {
+                firstWave: { type: 'number', required: true, integer: true, min: 2 },
+                everyWaves: { type: 'number', required: true, integer: true, min: 1 },
+                maxActive: { type: 'number', required: true, integer: true, min: 0, max: 4 },
+                pool: { ...HAZARDS_SPEC, required: true },
+            },
+        },
     },
 };
 
@@ -139,7 +218,7 @@ const LEVEL_SPEC = {
 export const CAMPAIGN_SPEC = {
     type: 'object',
     fields: {
-        endless: { type: 'object', required: true, fields: RUNTIME_CONFIG_FIELDS },
+        endless: { type: 'object', required: true, fields: { ...RUNTIME_CONFIG_FIELDS, escalation: ESCALATION_SPEC } },
         arcs: {
             type: 'array',
             required: true,
@@ -243,6 +322,13 @@ export const BOSS_CATALOG_SPEC = {
                                 vulnerableMs: { type: 'number', required: true, exclusiveMin: 0 },
                                 surgeGrowth: { type: 'number', min: 0, max: 5 },
                                 idleGrowth: { type: 'number', min: 0, max: 1 },
+                                crystals: {
+                                    type: 'object',
+                                    fields: {
+                                        kind: { type: 'string', required: true, enum: CRYSTAL_KIND_IDS },
+                                        count: { type: 'number', required: true, integer: true, min: 1, max: MAX_LANES * 2 },
+                                    },
+                                },
                             },
                         },
                     },
@@ -444,6 +530,51 @@ function validateHazard(hazard, lanes, colorCount, path, errors) {
 }
 
 /**
+ * @param {unknown} table A level's `spawnTable`.
+ * @param {number} lanes
+ * @param {number} colorCount
+ * @param {string} path
+ * @param {string[]} errors
+ */
+function validateSpawnTable(table, lanes, colorCount, path, errors) {
+    if (!isObject(table)) return;
+    let total = 0;
+    for (const [kind, count] of Object.entries(table)) {
+        if (!CRYSTAL_KIND_IDS.includes(/** @type {any} */ (kind))) {
+            errors.push(`${path}.${kind}: unknown crystal kind (expected one of ${CRYSTAL_KIND_IDS.join(', ')})`);
+            continue;
+        }
+        if (TWO_COLOR_KINDS.has(kind) && colorCount < 2) {
+            errors.push(`${path}.${kind}: ${kind} crystals need a level with at least 2 colors`);
+        }
+        total += Number(count) || 0;
+    }
+    if (total > lanes * 2) {
+        errors.push(`${path}: asks for ${total} special crystals but the level only has ${lanes * 2}`);
+    }
+}
+
+/**
+ * @param {unknown} data crystals.json contents
+ * @returns {string[]}
+ */
+export function validateCrystals(data) {
+    /** @type {string[]} */
+    const errors = [];
+    /** @type {Record<string, FieldSpec>} */
+    const kinds = {};
+    for (const [kind, tuning] of Object.entries(CRYSTAL_KIND_SPECS)) {
+        kinds[kind] = { type: 'object', required: true, fields: { name: nameSpec, hint: nameSpec, ...tuning } };
+    }
+    checkValue(data, {
+        type: 'object',
+        required: true,
+        fields: { kinds: { type: 'object', required: true, fields: kinds } },
+    }, 'crystals', errors);
+    return errors;
+}
+
+/**
  * @param {unknown} data campaign.json contents
  * @param {{ bosses?: any[], powerUps?: any[], drops?: Record<string, any> }} [refs]
  * @returns {string[]}
@@ -453,6 +584,23 @@ export function validateCampaign(data, refs = {}) {
     const errors = [];
     checkValue(data, { ...CAMPAIGN_SPEC, required: true }, 'campaign', errors);
     if (!isObject(data)) return errors;
+
+    const endless = isObject(data.endless) ? data.endless : null;
+    const escalation = endless && isObject(endless.escalation) ? endless.escalation : null;
+    if (endless && escalation) {
+        const lanes = typeof endless.lanes === 'number' ? endless.lanes : MAX_LANES;
+        const colors = typeof endless.colorCount === 'number' ? endless.colorCount : MAX_COLORS;
+        const kindPool = isObject(escalation.kinds) ? arr(escalation.kinds.pool) : [];
+        kindPool.forEach((kind, i) => {
+            if (TWO_COLOR_KINDS.has(kind) && colors < 2) {
+                errors.push(`campaign.endless.escalation.kinds.pool[${i}]: ${kind} crystals need at least 2 colors`);
+            }
+        });
+        const hazardPool = isObject(escalation.hazards) ? arr(escalation.hazards.pool) : [];
+        hazardPool.forEach((hz, i) => {
+            if (isObject(hz)) validateHazard(hz, lanes, colors, `campaign.endless.escalation.hazards.pool[${i}]`, errors);
+        });
+    }
 
     const arcs = arr(data.arcs);
     checkUniqueBy(arcs, 'id', 'campaign.arcs', errors);
@@ -494,6 +642,8 @@ export function validateCampaign(data, refs = {}) {
                 if (isObject(hz)) validateHazard(hz, lanes, colors, `${path}.hazards[${k}]`, errors);
             });
 
+            validateSpawnTable(level.spawnTable, lanes, colors, `${path}.spawnTable`, errors);
+
             if (powerUpIds && Array.isArray(level.powerUpPool)) {
                 level.powerUpPool.forEach((id, k) => {
                     if (!powerUpIds.has(id)) errors.push(`${path}.powerUpPool[${k}]: unknown power-up "${id}"`);
@@ -508,6 +658,12 @@ export function validateCampaign(data, refs = {}) {
                 } else if (boss.triggerLevelId !== level.id) {
                     errors.push(`${path}.bossId: boss "${level.bossId}" has triggerLevelId ${boss.triggerLevelId}, expected ${level.id}`);
                 }
+                arr(boss?.phases).forEach((phase, p) => {
+                    const kind = isObject(phase) && isObject(phase.crystals) ? phase.crystals.kind : undefined;
+                    if (typeof kind === 'string' && TWO_COLOR_KINDS.has(kind) && colors < 2) {
+                        errors.push(`${path}.bossId: boss phase ${p} places ${kind} crystals, which need at least 2 colors`);
+                    }
+                });
             }
         });
     });
@@ -572,11 +728,11 @@ export function validateChallenges(data, refs = {}) {
 
 /**
  * Validate every content file together, including cross-file references.
- * `challenges` is optional so fixture bundles that predate daily challenges still validate.
- * @param {{ campaign: unknown, powerUps: unknown, bosses: unknown, challenges?: unknown }} bundle
+ * `challenges` and `crystals` are optional so fixture bundles that predate them still validate.
+ * @param {{ campaign: unknown, powerUps: unknown, bosses: unknown, challenges?: unknown, crystals?: unknown }} bundle
  * @returns {string[]}
  */
-export function validateContent({ campaign, powerUps, bosses, challenges }) {
+export function validateContent({ campaign, powerUps, bosses, challenges, crystals }) {
     const powerUpErrors = validatePowerUps(powerUps);
     const powerUpList = isObject(powerUps) ? arr(powerUps.powerUps) : [];
     const powerUpIds = new Set(powerUpList.filter(isObject).map(p => p.id));
@@ -592,7 +748,8 @@ export function validateContent({ campaign, powerUps, bosses, challenges }) {
             powerUps: powerUpList,
             drops: isObject(powerUps) && isObject(powerUps.drops) ? powerUps.drops : undefined,
         });
-    return [...campaignErrors, ...powerUpErrors, ...bossErrors, ...challengeErrors];
+    const crystalErrors = crystals === undefined ? [] : validateCrystals(crystals);
+    return [...campaignErrors, ...powerUpErrors, ...bossErrors, ...challengeErrors, ...crystalErrors];
 }
 
 export class ContentValidationError extends Error {
@@ -605,7 +762,7 @@ export class ContentValidationError extends Error {
 }
 
 /**
- * @param {{ campaign: unknown, powerUps: unknown, bosses: unknown, challenges?: unknown }} bundle
+ * @param {{ campaign: unknown, powerUps: unknown, bosses: unknown, challenges?: unknown, crystals?: unknown }} bundle
  */
 export function assertValidContent(bundle) {
     const errors = validateContent(bundle);

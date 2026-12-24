@@ -120,6 +120,145 @@
           "fault_quake": 1
         }
       }
+    },
+    {
+      "id": "iron_geode",
+      "name": "The Iron Geode",
+      "triggerLevelId": 13,
+      "colors": {
+        "primary": "#90A4AE",
+        "secondary": "#ECEFF1",
+        "telegraph": "#FFAB40",
+        "vulnerable": "#69F0AE"
+      },
+      "hp": 8,
+      "introMs": 3000,
+      "defeatMs": 2400,
+      "fireRateMultiplier": 0.8,
+      "colorLockAlternating": false,
+      "phases": [
+        {
+          "id": "plate_seal",
+          "formationPhase": 1,
+          "telegraphMs": 1600,
+          "surgeMs": 900,
+          "vulnerableMs": 5200,
+          "surgeGrowth": 0.4,
+          "idleGrowth": 0.04,
+          "crystals": { "kind": "armored", "count": 2 }
+        },
+        {
+          "id": "anvil_edges",
+          "formationPhase": 2,
+          "telegraphMs": 1500,
+          "surgeMs": 900,
+          "vulnerableMs": 5000,
+          "surgeGrowth": 0.45,
+          "idleGrowth": 0.04,
+          "crystals": { "kind": "armored", "count": 3 }
+        },
+        {
+          "id": "core_press",
+          "formationPhase": 0,
+          "telegraphMs": 1400,
+          "surgeMs": 1000,
+          "vulnerableMs": 5000,
+          "surgeGrowth": 0.5,
+          "idleGrowth": 0.05,
+          "crystals": { "kind": "armored", "count": 3 }
+        },
+        {
+          "id": "forge_wave",
+          "formationPhase": 5,
+          "telegraphMs": 1300,
+          "surgeMs": 1000,
+          "vulnerableMs": 4600,
+          "surgeGrowth": 0.55,
+          "idleGrowth": 0.05,
+          "crystals": { "kind": "armored", "count": 4 }
+        }
+      ],
+      "rewards": {
+        "scoreBonus": 800,
+        "powerUps": {
+          "lane_shockwave": 2
+        }
+      }
+    },
+    {
+      "id": "void_choir",
+      "name": "The Void Choir",
+      "triggerLevelId": 16,
+      "colors": {
+        "primary": "#7C4DFF",
+        "secondary": "#4DD0E1",
+        "telegraph": "#FF4081",
+        "vulnerable": "#F4FF81"
+      },
+      "hp": 12,
+      "introMs": 3200,
+      "defeatMs": 2800,
+      "fireRateMultiplier": 0.8,
+      "colorLockAlternating": false,
+      "phases": [
+        {
+          "id": "hush",
+          "formationPhase": 2,
+          "telegraphMs": 1600,
+          "surgeMs": 900,
+          "vulnerableMs": 5200,
+          "surgeGrowth": 0.4,
+          "idleGrowth": 0.04,
+          "crystals": { "kind": "void", "count": 2 }
+        },
+        {
+          "id": "refrain",
+          "formationPhase": 1,
+          "telegraphMs": 1500,
+          "surgeMs": 900,
+          "vulnerableMs": 5200,
+          "surgeGrowth": 0.45,
+          "idleGrowth": 0.04,
+          "crystals": { "kind": "prism", "count": 2 }
+        },
+        {
+          "id": "canon",
+          "formationPhase": 0,
+          "telegraphMs": 1400,
+          "surgeMs": 1000,
+          "vulnerableMs": 5000,
+          "surgeGrowth": 0.5,
+          "idleGrowth": 0.05,
+          "crystals": { "kind": "splitter", "count": 2 }
+        },
+        {
+          "id": "dissonance",
+          "formationPhase": 6,
+          "telegraphMs": 1300,
+          "surgeMs": 1000,
+          "vulnerableMs": 4600,
+          "surgeGrowth": 0.55,
+          "idleGrowth": 0.05,
+          "crystals": { "kind": "armored", "count": 2 }
+        },
+        {
+          "id": "crescendo",
+          "formationPhase": 7,
+          "telegraphMs": 1200,
+          "surgeMs": 1100,
+          "vulnerableMs": 4600,
+          "surgeGrowth": 0.6,
+          "idleGrowth": 0.06,
+          "crystals": { "kind": "void", "count": 2 }
+        }
+      ],
+      "rewards": {
+        "scoreBonus": 1500,
+        "powerUps": {
+          "rainbow": 2,
+          "fault_quake": 1
+        }
+      }
     }
   ]
 }

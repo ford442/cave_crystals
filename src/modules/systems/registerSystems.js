@@ -10,6 +10,8 @@ import { LevelSystem } from './LevelSystem.js';
 import { ScoringSystem } from './ScoringSystem.js';
 import { PowerUpSystem } from './PowerUpSystem.js';
 import { EncounterSystem } from './EncounterSystem.js';
+import { CrystalSystem } from './CrystalSystem.js';
+import { EndlessSystem } from './EndlessSystem.js';
 import { GameLoop } from './GameLoop.js';
 
 /**
@@ -24,6 +26,8 @@ import { GameLoop } from './GameLoop.js';
  * @property {ScoringSystem} scoring
  * @property {PowerUpSystem} powerUps
  * @property {EncounterSystem} encounters
+ * @property {CrystalSystem} crystals
+ * @property {EndlessSystem} endless
  * @property {GameLoop} loop
  */
 
@@ -40,6 +44,8 @@ export function registerSystems(game) {
     const combo = new ComboSystem(game, juice);
     const achievements = new AchievementSystem(game);
     const loop = new GameLoop(game, { quality, juice, collision, combo });
+    const crystals = new CrystalSystem(game);
+    collision.onCrystalEvent = (event) => crystals.onHitEvent(event);
 
     game.systems = {
         quality,
@@ -52,6 +58,8 @@ export function registerSystems(game) {
         scoring: new ScoringSystem(game),
         powerUps: new PowerUpSystem(game),
         encounters: new EncounterSystem(game),
+        crystals,
+        endless: new EndlessSystem(game),
         loop,
     };
     return game.systems;

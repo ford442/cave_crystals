@@ -29,7 +29,7 @@ The project emphasizes "game juice" — extensive screen shake, chromatic aberra
 ├── plan.md               # Game enhancement plan (feature backlog)
 ├── src/
 │   ├── main.js           # App entry point: imports Game class
-│   ├── data/             # Authored content: campaign.json, powerups.json, bosses.json, challenges.json (see docs/CONTENT.md)
+│   ├── data/             # Authored content: campaign.json, crystals.json, powerups.json, bosses.json, challenges.json (see docs/CONTENT.md)
 │   ├── style.css         # UI styles, HUD, responsive layout
 │   ├── assets/
 │   │   └── background.png
@@ -49,6 +49,9 @@ The project emphasizes "game juice" — extensive screen shake, chromatic aberra
 │   │   ├── Background.js     # DOM image background
 │   │   ├── Constants.js      # Color palette and game constants
 │   │   ├── HazardController.js # Data-driven lane hazards (overgrowth, tremor, color_shift)
+│   │   ├── CrystalKinds.js     # Special crystal rules (prism, armored, splitter, void), pure
+│   │   ├── EndlessEscalation.js # Seeded per-wave Endless schedule, pure
+│   │   ├── editor/             # Dev-only level editor (`?editor`), lazy-loaded
 │   │   ├── ChallengeDefinitions.js # Daily challenge: UTC date key, seed hash, challenge pick (pure)
 │   │   ├── DailyChallengeUi.js # Daily panel, countdown, game-over best + replay export
 │   │   └── content/          # ContentRegistry (load + validate + freeze) and validateContent
@@ -250,7 +253,8 @@ Session replays use versioned `.ccreplay` JSON files. See [`docs/REPLAY.md`](doc
 
 - **Dev export**: Ctrl+Shift+R during an active session (dev mode) downloads `session.ccreplay`.
 - **URL hook**: `?replay=fixtures/foo.ccreplay` — press Start to play.
-- **Golden tests**: `npm run verify:replay` (blocking in CI) runs `verification/verify_replay.py` (fixture: `golden_campaign_l1.ccreplay`) and `verification/verify_daily_replay.py` (fixtures: `golden_daily_*.ccreplay`). Regenerate the daily fixture with `python3 verification/generate_daily_fixture.py` after an intentional daily-gameplay change.
+- **Golden tests**: `npm run verify:replay` (blocking in CI) runs `verification/verify_replay.py` (fixture: `golden_campaign_l1.ccreplay`), `verification/verify_daily_replay.py` (fixtures: `golden_daily_*.ccreplay`) and `verification/verify_level_replay.py` (fixtures: `golden_level_*.ccreplay`). Regenerate with `generate_daily_fixture.py` / `generate_level_fixture.py` after an intentional gameplay change.
+- **Level editor**: `?editor` under `npm run dev` (or `?dev&editor` on a build). Custom levels simulate in fixed 16 ms steps and never write records (`SaveManager.beginSandbox`). See `docs/CONTENT.md`.
 - **Daily challenges**: mode `daily` plays one challenge per UTC day from `src/data/challenges.json`, seeded from the date (`ChallengeDefinitions.js`). Per-day bests live in `SaveData.daily`, separate from `stats`. Tests can pin the day with `window.__DAILY_KEY__ = 'YYYY-MM-DD'`.
 - **Unit tests**: `npm run test:replay`
 
@@ -501,6 +505,7 @@ Visual-only particle integration (trail, dust, aura/ember) can run on a **Dedica
 ## Common Tasks for Agents
 
 - **Add a level, arc, power-up variant, hazard, boss or daily challenge**: edit `src/data/*.json`. No code is needed if you reuse an existing effect or hazard kind. Content is validated when it loads, and `npm run test:content` reports every problem with its path. See [`docs/CONTENT.md`](docs/CONTENT.md).
+- **Add a special crystal kind**: `CRYSTAL_KIND_SPECS` + `src/data/crystals.json`, the rule in `CrystalKinds.js`, the look in `renderers/CrystalKindOverlay.js`.
 - **Add a new color**: Update `COLORS` in `src/modules/Constants.js`. Ensure `GAME_CONFIG.lanes` and renderer logic handle the palette size.
 - **Add a new particle type**: Add the class in `src/modules/entities/` and export it from `src/modules/Entities.js`, update the particle update/render logic in `Game.js` and `Renderer.js`. If it spawns frequently, consider adding it to the `ParticlePool` in `Game.js`.
 - **Add a new WASM function**: Write it in the appropriate `src/assembly/*.ts` file, re-export from `index.ts`, add a wrapper + JS fallback in `WasmManager.js`, add the name to `WASM_MANAGER_WASM_EXPORTS`, then call it from a system or an entity.
